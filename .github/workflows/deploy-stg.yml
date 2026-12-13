@@ -30,6 +30,9 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run sync:versions:check
+      - run: pnpm -r lint
+      - run: pnpm -r test
       - name: Prepare public catalog API STG config
         shell: bash
         env:
