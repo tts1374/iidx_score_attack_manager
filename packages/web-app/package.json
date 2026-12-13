@@ -16,7 +16,7 @@
     "@iidx/db": "workspace:*",
     "@iidx/pwa": "workspace:*",
     "@iidx/shared": "workspace:*",
-    "@mui/icons-material": "^7.3.8",
+    "@mui/icons-material": "^9.6.0",
     "@mui/material": "^7.3.8",
     "@mui/x-date-pickers": "^8.27.0",
     "date-fns": "^4.1.0",
