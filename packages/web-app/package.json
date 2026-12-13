@@ -19,7 +19,7 @@
     "@mui/icons-material": "^7.3.8",
     "@mui/material": "^7.3.8",
     "@mui/x-date-pickers": "^8.27.0",
-    "date-fns": "^4.1.0",
+    "date-fns": "^4.4.0",
     "i18next": "^25.8.13",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4",
@@ -28,8 +28,8 @@
     "react-i18next": "^16.5.4"
   },
   "devDependencies": {
-    "@testing-library/react": "^16.2.0",
-    "@testing-library/user-event": "^14.6.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
