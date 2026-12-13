@@ -1,4 +1,4 @@
-export const APP_DB_USER_VERSION = 4;
+export const APP_DB_USER_VERSION = 5;
 
 export const APP_DB_SCHEMA_SQL = `
 PRAGMA foreign_keys = ON;
@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS tournaments (
   public_delete_token TEXT,
   public_status TEXT NOT NULL DEFAULT 'unpublished' CHECK(public_status IN ('unpublished','publishing','published','retryable')),
   last_publish_attempt_at TEXT,
+  remote_tournament_id TEXT,
+  admin_token TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -25,6 +27,9 @@ CREATE TABLE IF NOT EXISTS tournament_charts (
   tournament_chart_id INTEGER PRIMARY KEY AUTOINCREMENT,
   tournament_uuid TEXT NOT NULL,
   chart_id INTEGER NOT NULL,
+  remote_song_id TEXT,
+  rule_type TEXT NOT NULL DEFAULT 'ex_score' CHECK(rule_type IN ('ex_score', 'miss_count')),
+  notes INTEGER,
   UNIQUE(tournament_uuid, chart_id),
   FOREIGN KEY(tournament_uuid) REFERENCES tournaments(tournament_uuid) ON DELETE CASCADE
 );
@@ -58,7 +63,7 @@ CREATE INDEX IF NOT EXISTS idx_tournament_charts_tournament_uuid ON tournament_c
 CREATE INDEX IF NOT EXISTS idx_evidences_tournament_uuid ON evidences(tournament_uuid);
 CREATE INDEX IF NOT EXISTS idx_evidences_file_deleted ON evidences(file_deleted);
 
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;
 `;
 
 export async function migrateAppDatabase(executeSql: (sql: string) => Promise<void>): Promise<void> {
@@ -115,6 +120,24 @@ export async function migrateAppDatabase(executeSql: (sql: string) => Promise<vo
       WHEN file_deleted = 0 AND update_seq > 0 THEN COALESCE(needs_send, 1)
       ELSE 0
     END;
+  `);
+  for (const [table, column] of [
+    ['tournaments', 'remote_tournament_id TEXT'],
+    ['tournaments', 'admin_token TEXT'],
+    ['tournament_charts', 'remote_song_id TEXT'],
+    ['tournament_charts', "rule_type TEXT NOT NULL DEFAULT 'ex_score' CHECK(rule_type IN ('ex_score', 'miss_count'))"],
+    ['tournament_charts', 'notes INTEGER'],
+  ]) {
+    try {
+      await executeSql(`ALTER TABLE ${table} ADD COLUMN ${column};`);
+    } catch {
+      // Column already exists, as with the earlier additive migrations.
+    }
+  }
+  await executeSql(`
+    UPDATE tournament_charts
+    SET rule_type = 'ex_score'
+    WHERE rule_type IS NULL OR TRIM(rule_type) = '';
   `);
   await executeSql(`PRAGMA user_version = ${APP_DB_USER_VERSION};`);
 }
