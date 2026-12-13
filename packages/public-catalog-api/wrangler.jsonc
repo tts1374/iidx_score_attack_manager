@@ -18,8 +18,17 @@
   "vars": {
     "ALLOWED_ORIGINS": "https://tts1374.github.io",
     "RATE_LIMIT_MAX_REQUESTS": "10",
-    "RATE_LIMIT_WINDOW_SECONDS": "3600"
+    "RATE_LIMIT_WINDOW_SECONDS": "3600",
+    "GEMINI_MODEL": "gemini-2.5-flash-lite",
+    "OCR_TIMEOUT_MS": "8000"
   },
+  "r2_buckets": [
+    {
+      "binding": "EVIDENCE_BUCKET",
+      "bucket_name": "iidx-sa-evidences-local",
+      "preview_bucket_name": "iidx-sa-evidences-local"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
@@ -35,8 +44,16 @@
       "vars": {
         "ALLOWED_ORIGINS": "https://tts1374.github.io",
         "RATE_LIMIT_MAX_REQUESTS": "10",
-        "RATE_LIMIT_WINDOW_SECONDS": "3600"
+        "RATE_LIMIT_WINDOW_SECONDS": "3600",
+        "GEMINI_MODEL": "gemini-2.5-flash-lite",
+        "OCR_TIMEOUT_MS": "8000"
       },
+      "r2_buckets": [
+        {
+          "binding": "EVIDENCE_BUCKET",
+          "bucket_name": "iidx-sa-evidences-stg"
+        }
+      ],
       "d1_databases": [
         {
           "binding": "DB",
@@ -51,8 +68,16 @@
       "vars": {
         "ALLOWED_ORIGINS": "https://tts1374.github.io",
         "RATE_LIMIT_MAX_REQUESTS": "10",
-        "RATE_LIMIT_WINDOW_SECONDS": "3600"
+        "RATE_LIMIT_WINDOW_SECONDS": "3600",
+        "GEMINI_MODEL": "gemini-2.5-flash-lite",
+        "OCR_TIMEOUT_MS": "8000"
       },
+      "r2_buckets": [
+        {
+          "binding": "EVIDENCE_BUCKET",
+          "bucket_name": "iidx-sa-evidences-prod"
+        }
+      ],
       "d1_databases": [
         {
           "binding": "DB",

@@ -1,0 +1,3 @@
+RATE_LIMIT_SALT=replace-with-local-rate-limit-salt
+GEMINI_API_KEY=replace-with-local-gemini-api-key
+OCR_SIGNING_SECRET=replace-with-local-ocr-signing-secret
