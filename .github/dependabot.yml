@@ -5,6 +5,14 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    # Defer MUI v9 major migration until after the score attack batch management feature; stay on v7 for now.
+    ignore:
+      - dependency-name: "@mui/material"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "@mui/icons-material"
+        update-types:
+          - "version-update:semver-major"
     groups:
       minor-and-patch:
         patterns:
