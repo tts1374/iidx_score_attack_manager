@@ -1,6 +1,12 @@
 import type { TournamentPayload } from '@iidx/shared';
 
 export type TournamentTab = 'active' | 'upcoming' | 'ended';
+export type PlayerPlayEnv = 'AC' | 'INF' | '';
+
+export interface PlayerProfile {
+  djName: string;
+  defaultPlayEnv: PlayerPlayEnv;
+}
 export type TournamentPublicationStatus = 'unpublished' | 'publishing' | 'published' | 'retryable';
 
 export interface TournamentListItem {
@@ -105,6 +111,7 @@ export interface SongMasterChartDetail {
   playStyle: string;
   difficulty: string;
   level: string;
+  notes?: number | null;
 }
 
 export interface SongMasterLatest {
@@ -128,6 +135,7 @@ export interface ChartSummary {
   difficulty: string;
   level: string;
   isActive: number;
+  notes?: number | null;
 }
 
 export interface RuntimeClock {

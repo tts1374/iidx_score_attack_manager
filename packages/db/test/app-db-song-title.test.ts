@@ -44,7 +44,7 @@ class MockSqliteWorkerClient {
     if (sql.includes('FROM music')) {
       return this.options.songRows ?? [];
     }
-    if (sql.includes('FROM chart c')) {
+    if (sql.includes('FROM chart')) {
       return this.options.chartRows ?? [];
     }
     return [];
@@ -140,6 +140,7 @@ describe('AppDatabase song title display', () => {
         playStyle: 'SP',
         difficulty: 'HYPER',
         level: '10',
+        notes: null,
       },
       {
         chartId: 102,
@@ -147,7 +148,25 @@ describe('AppDatabase song title display', () => {
         playStyle: 'DP',
         difficulty: 'ANOTHER',
         level: '12',
+        notes: null,
       },
     ]);
+  });
+
+  it.each([
+    [1, 1], [2000, 2000], ['1234', 1234],
+    [undefined, null], [null, null], [0, null], [-1, null], [1.5, null],
+    ['', null], ['invalid', null], [NaN, null], [Infinity, null], [true, null],
+    [Number.MAX_SAFE_INTEGER + 1, null],
+  ])('normalizes chart notes %s to %s in both lookup methods', async (notes, expected) => {
+    const { appDb, client } = createAppDb({
+      hasTitleQualifierColumn: true,
+      chartRows: [{ chart_id: 101, music_id: 1, play_style: 'SP', difficulty: 'ANOTHER', level: 12, is_active: 1, notes }],
+    });
+    expect((await appDb.getChartsByMusicAndStyle(1, 'SP'))[0]?.notes).toBe(expected);
+    expect((await appDb.listSongMasterChartsByIds([101]))[0]?.notes).toBe(expected);
+    const queries = client.query.mock.calls.map(([arg]) => arg).filter((arg) => arg.sql.includes('FROM chart'));
+    expect(queries[0]?.sql).toContain('is_active, notes');
+    expect(queries[1]?.sql).toContain('c.notes');
   });
 });
