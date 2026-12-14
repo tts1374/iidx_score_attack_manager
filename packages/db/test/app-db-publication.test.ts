@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 
 import initSqlJs from 'sql.js';
 import { describe, expect, it } from 'vitest';
+import { buildTournamentDefHash, normalizeTournamentPayload, PAYLOAD_VERSION } from '@iidx/shared';
 
 import { AppDatabase } from '../src/app-db.js';
 import { OpfsStorage } from '../src/opfs.js';
@@ -80,6 +81,29 @@ async function createAppDb(nowValues: string[]) {
 }
 
 describe('AppDatabase publication state', () => {
+  it.each([false, true])('round trips v5 online metadata (enabled: %s) without changing the definition hash', async (online) => {
+    const { appDb, db } = await createAppDb([]);
+    try {
+      const input = {
+        tournamentName: 'Metadata', owner: '', hashtag: 'META',
+        startDate: '2026-04-20', endDate: '2026-04-25', chartIds: [101, 202],
+      };
+      const id = await appDb.createTournament({ ...input,
+        ...(online ? { remoteTournamentId: 'remote-1', adminToken: 'synthetic-token',
+          chartMetas: [{ chartId: 101, remoteSongId: 'song-1', ruleType: 'miss_count' as const, notes: 1234 }] } : {}),
+      });
+      const detail = await appDb.getTournamentDetail(id);
+      expect(detail).toMatchObject({ remoteTournamentId: online ? 'remote-1' : null, adminToken: online ? 'synthetic-token' : null });
+      expect((await appDb.listTournaments('active'))[0]).toMatchObject({ remoteTournamentId: detail?.remoteTournamentId, adminToken: detail?.adminToken });
+      expect(detail?.charts[0]).toMatchObject({ remoteSongId: online ? 'song-1' : null, ruleType: online ? 'miss_count' : 'ex_score', notes: online ? 1234 : null });
+      expect(detail?.charts[1]).toMatchObject({ remoteSongId: null, ruleType: 'ex_score', notes: null });
+      expect(db.exec('PRAGMA user_version')[0]?.values[0]?.[0]).toBe(5);
+      expect(detail?.defHash).toBe(buildTournamentDefHash(normalizeTournamentPayload({
+        v: PAYLOAD_VERSION, uuid: id, name: input.tournamentName, owner: input.owner, hashtag: input.hashtag,
+        start: input.startDate, end: input.endDate, charts: input.chartIds,
+      })));
+    } finally { db.close(); }
+  });
   it('stores published tournament metadata in list and detail views', async () => {
     const { appDb, db } = await createAppDb([
       '2026-04-20T10:00:00.000Z',

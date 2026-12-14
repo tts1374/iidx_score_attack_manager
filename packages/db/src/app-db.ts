@@ -471,9 +471,11 @@ export class AppDatabase {
            public_delete_token,
            public_status,
            last_publish_attempt_at,
+           remote_tournament_id,
+           admin_token,
            created_at,
            updated_at
-         ) VALUES(?, NULL, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?, ?, ?)`,
+         ) VALUES(?, NULL, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
         [
           tournamentUuid,
           defHash,
@@ -484,16 +486,19 @@ export class AppDatabase {
           payload.end,
           publicStatus,
           lastPublishAttemptAt,
+          input.remoteTournamentId ?? null,
+          input.adminToken ?? null,
           now,
           now,
         ],
       );
 
       for (const chartId of payload.charts) {
+        const meta = input.chartMetas?.find((entry) => entry.chartId === chartId);
         await this.exec(
-          `INSERT INTO tournament_charts(tournament_uuid, chart_id)
-           VALUES(?, ?)`,
-          [tournamentUuid, chartId],
+          `INSERT INTO tournament_charts(tournament_uuid, chart_id, remote_song_id, rule_type, notes)
+           VALUES(?, ?, ?, ?, ?)`,
+          [tournamentUuid, chartId, meta?.remoteSongId ?? null, meta?.ruleType ?? 'ex_score', meta?.notes ?? null],
         );
       }
       await this.exec('COMMIT');
@@ -845,6 +850,8 @@ export class AppDatabase {
       public_delete_token: string | null;
       public_status: string | null;
       last_publish_attempt_at: string | null;
+      remote_tournament_id: string | null;
+      admin_token: string | null;
       chart_count: number;
       submitted_count: number;
       send_waiting_count: number;
@@ -863,6 +870,8 @@ export class AppDatabase {
         t.public_delete_token,
         t.public_status,
         t.last_publish_attempt_at,
+        t.remote_tournament_id,
+        t.admin_token,
         COUNT(DISTINCT tc.chart_id) AS chart_count,
         COUNT(DISTINCT CASE WHEN e.file_deleted = 0 THEN tc.chart_id END) AS submitted_count,
         COUNT(DISTINCT CASE WHEN e.file_deleted = 0 AND e.needs_send = 1 THEN tc.chart_id END) AS send_waiting_count
@@ -901,6 +910,8 @@ export class AppDatabase {
         publicDeleteToken: row.public_delete_token,
         publicStatus: normalizeTournamentPublicationStatus(row.public_status),
         lastPublishAttemptAt: row.last_publish_attempt_at,
+        remoteTournamentId: row.remote_tournament_id,
+        adminToken: row.admin_token,
       };
     });
   }
@@ -921,6 +932,8 @@ export class AppDatabase {
       public_delete_token: string | null;
       public_status: string | null;
       last_publish_attempt_at: string | null;
+      remote_tournament_id: string | null;
+      admin_token: string | null;
       chart_count: number;
       submitted_count: number;
       send_waiting_count: number;
@@ -941,6 +954,8 @@ export class AppDatabase {
         t.public_delete_token,
         t.public_status,
         t.last_publish_attempt_at,
+        t.remote_tournament_id,
+        t.admin_token,
         COUNT(DISTINCT tc.chart_id) AS chart_count,
         COUNT(DISTINCT CASE WHEN e.file_deleted = 0 THEN tc.chart_id END) AS submitted_count,
         COUNT(DISTINCT CASE WHEN e.file_deleted = 0 AND e.needs_send = 1 THEN tc.chart_id END) AS send_waiting_count,
@@ -983,6 +998,8 @@ export class AppDatabase {
       publicDeleteToken: base.public_delete_token,
       publicStatus: normalizeTournamentPublicationStatus(base.public_status),
       lastPublishAttemptAt: base.last_publish_attempt_at,
+      remoteTournamentId: base.remote_tournament_id,
+      adminToken: base.admin_token,
       lastSubmittedAt: base.last_submitted_at,
       charts,
     };
@@ -1109,12 +1126,15 @@ export class AppDatabase {
   private async getTournamentCharts(tournamentUuid: string): Promise<TournamentDetailChart[]> {
     const chartRows = await this.query<{
       chart_id: number;
+      remote_song_id: string | null;
+      rule_type: 'ex_score' | 'miss_count';
+      notes: number | null;
       update_seq: number | null;
       needs_send: number | null;
       file_deleted: number | null;
     }>(
       `
-      SELECT tc.chart_id, e.update_seq, e.needs_send, e.file_deleted
+      SELECT tc.chart_id, tc.remote_song_id, tc.rule_type, tc.notes, e.update_seq, e.needs_send, e.file_deleted
       FROM tournament_charts tc
       LEFT JOIN evidences e ON e.tournament_uuid = tc.tournament_uuid AND e.chart_id = tc.chart_id
       WHERE tc.tournament_uuid = ?
@@ -1128,7 +1148,7 @@ export class AppDatabase {
     }
 
     const toFallbackChart = (
-      row: { chart_id: number; update_seq: number | null; needs_send: number | null; file_deleted: number | null },
+      row: (typeof chartRows)[number],
       resolveIssue: 'MASTER_MISSING' | 'CHART_NOT_FOUND',
     ): TournamentDetailChart => {
       const chartId = Number(row.chart_id);
@@ -1137,6 +1157,9 @@ export class AppDatabase {
       const needsSend = Number(row.needs_send ?? 0) === 1;
       return {
         chartId,
+        remoteSongId: row.remote_song_id,
+        ruleType: row.rule_type,
+        notes: row.notes,
         title: `chart:${chartId}`,
         playStyle: '-',
         difficulty: '-',
@@ -1177,6 +1200,9 @@ export class AppDatabase {
       }
       return {
         chartId,
+        remoteSongId: row.remote_song_id,
+        ruleType: row.rule_type,
+        notes: row.notes,
         title: songMaster.title,
         playStyle: songMaster.playStyle,
         difficulty: songMaster.difficulty,
