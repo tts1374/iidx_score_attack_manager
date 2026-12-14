@@ -473,10 +473,10 @@ export function createWorkerHandler(
   const randomUUID = dependencies.randomUUID ?? (() => crypto.randomUUID());
 
   return {
-    async fetch(request, env) {
+    async fetch(request, env, ctx) {
       const url = new URL(request.url);
       if (url.pathname.startsWith('/api/sa/')) {
-        return handleScoreAttackRequest(request, env, dependencies);
+        return handleScoreAttackRequest(request, env, dependencies, ctx);
       }
       const publicIdForPayload = matchPublicTournamentPayloadPath(url.pathname);
       const publicIdForItem = publicIdForPayload ? null : matchPublicTournamentItemPath(url.pathname);
