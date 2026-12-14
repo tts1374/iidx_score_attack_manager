@@ -9,7 +9,8 @@ import { App } from './App';
 import { AppServicesProvider } from './services/context';
 import type { AppServices } from './services/app-services';
 import { CURRENT_VERSION } from './version';
-import { IMPORT_CONFIRM_PATH } from './utils/payload-url';
+import { HOME_PATH, IMPORT_CONFIRM_PATH } from './utils/payload-url';
+import { buildScoreAttackAdminPath, buildScoreAttackResultsPath, scoreAttackAdminTokenKey } from './utils/score-attack-route';
 
 // Keep route assertions focused on App orchestration rather than child-page data loading.
 vi.mock('./pages/SettingsPage', () => ({
@@ -57,6 +58,7 @@ function setup(hasCache = true) {
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
   localStorage.clear();
   localStorage.setItem('seen_version', CURRENT_VERSION);
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
@@ -72,6 +74,58 @@ async function openSettings() {
   fireEvent.click(screen.getByRole('button', { name: 'global-settings-menu' }));
   fireEvent.click(await screen.findByRole('menuitem', { name: '設定' }));
 }
+
+describe('App Score Attack route foundations', () => {
+  it('opens admin safely, keeps credentials through remount and returns home', async () => {
+    window.history.replaceState(null, '', `${buildScoreAttackAdminPath('cup')}#token=sample-admin`);
+    const fixture = setup();
+    fixture.mount(true);
+    expect(window.location.hash).toBe('');
+    expect(sessionStorage.getItem(scoreAttackAdminTokenKey('cup'))).toBe('sample-admin');
+    expect(await screen.findByRole('heading', { name: '主催者管理' })).toBeTruthy();
+    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+    cleanup();
+    fixture.mount(true);
+    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    await waitFor(() => expect(window.location.pathname).toBe(HOME_PATH));
+    expect(screen.queryByRole('heading', { name: '主催者管理' })).toBeNull();
+  });
+
+  it('handles results/admin popstate and hash transitions without changing legacy navigation', async () => {
+    const fixture = setup();
+    fixture.mount(true);
+    await waitFor(() => expect(fixture.updateIfNeeded).toHaveBeenCalled());
+    act(() => {
+      window.history.pushState(null, '', buildScoreAttackResultsPath('cup'));
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await screen.findByRole('heading', { name: '結果発表' })).toBeTruthy();
+    act(() => {
+      window.history.pushState(null, '', buildScoreAttackAdminPath('cup'));
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await screen.findByText('主催者用リンクから開き直してください。ブラウザーの一時保存を許可する必要があります。')).toBeTruthy();
+    act(() => {
+      window.history.replaceState(null, '', `${buildScoreAttackAdminPath('cup')}#token=new-sample`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(window.location.hash).toBe('');
+    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+    act(() => {
+      window.history.pushState(null, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await screen.findByRole('button', { name: 'global-settings-menu' })).toBeTruthy();
+  });
+
+  it('opens results directly without an admin token', async () => {
+    window.history.replaceState(null, '', buildScoreAttackResultsPath('cup'));
+    setup().mount(true);
+    expect(await screen.findByRole('heading', { name: '結果発表' })).toBeTruthy();
+    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+  });
+});
 
 describe('App song master automation', () => {
   it('shows initial download, enables creation after success, and notifies once', async () => {

@@ -45,6 +45,11 @@ function isCacheableRequestUrl(urlText) {
   return protocol === 'http:' || protocol === 'https:';
 }
 
+function shouldBypassScoreAttackApiCache(urlText) {
+  const pathname = new URL(urlText).pathname;
+  return pathname === '/api/sa' || pathname.startsWith('/api/sa/');
+}
+
 const SCOPE_PATH = resolveScopePath();
 const INDEX_PATH = `${SCOPE_PATH}index.html`;
 const APP_SHELL = [SCOPE_PATH, INDEX_PATH];
@@ -84,6 +89,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (event.request.mode !== 'navigate' && event.request.cache === 'no-store') {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }).then((response) => withIsolationHeaders(response)));
+    return;
+  }
+
+  if (shouldBypassScoreAttackApiCache(event.request.url)) {
     event.respondWith(fetch(event.request, { cache: 'no-store' }).then((response) => withIsolationHeaders(response)));
     return;
   }

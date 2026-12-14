@@ -86,7 +86,10 @@ import {
 import { resolveErrorMessage } from './utils/error-i18n';
 import { consumeWhatsNewVisibility } from './utils/whats-new';
 import { CURRENT_VERSION } from './version';
+import { captureScoreAttackAdminToken, matchScoreAttackAdminPath, matchScoreAttackResultsPath, readScoreAttackAdminToken } from './utils/score-attack-route';
 import { registerHomeFilterSampleDebugApi } from './debug/home-filter-sample-seed';
+
+captureScoreAttackAdminToken();
 
 function todayJst(): string {
   const now = new Date();
@@ -210,7 +213,9 @@ type RouteState =
   | { name: 'create' }
   | { name: 'detail'; tournamentUuid: string }
   | { name: 'submit'; tournamentUuid: string; chartId: number; progressSnapshot: DetailProgressSnapshot }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'sa-admin'; tournamentId: string }
+  | { name: 'sa-results'; tournamentId: string };
 
 interface DetailProgressSnapshot {
   shared: number;
@@ -284,6 +289,11 @@ function isCreatePath(pathname: string): boolean {
 }
 
 function createInitialRouteStack(): RouteState[] {
+  captureScoreAttackAdminToken();
+  const adminId = matchScoreAttackAdminPath(window.location.pathname);
+  if (adminId) return [{ name: 'home' }, { name: 'sa-admin', tournamentId: adminId }];
+  const resultsId = matchScoreAttackResultsPath(window.location.pathname);
+  if (resultsId) return [{ name: 'home' }, { name: 'sa-results', tournamentId: resultsId }];
   if (isImportConfirmPath(window.location.pathname)) {
     return [{ name: 'home' }, { name: 'import-confirm' }];
   }
@@ -1112,6 +1122,25 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
   );
 
   const [routeStack, setRouteStack] = React.useState<RouteState[]>(() => createInitialRouteStack());
+  React.useEffect(() => {
+    const onLocationChange = () => {
+      captureScoreAttackAdminToken();
+      const adminId = matchScoreAttackAdminPath(window.location.pathname);
+      const resultsId = matchScoreAttackResultsPath(window.location.pathname);
+      setRouteStack((previous) => {
+        if (adminId) return [{ name: 'home' }, { name: 'sa-admin', tournamentId: adminId }];
+        if (resultsId) return [{ name: 'home' }, { name: 'sa-results', tournamentId: resultsId }];
+        const current = previous[previous.length - 1];
+        return current?.name === 'sa-admin' || current?.name === 'sa-results' ? createInitialRouteStack() : previous;
+      });
+    };
+    window.addEventListener('popstate', onLocationChange);
+    window.addEventListener('hashchange', onLocationChange);
+    return () => {
+      window.removeEventListener('popstate', onLocationChange);
+      window.removeEventListener('hashchange', onLocationChange);
+    };
+  }, []);
   const [homeQuery, setHomeQuery] = React.useState<HomeQueryState>(() => createDefaultHomeQueryState());
   const [homeTournamentBuckets, setHomeTournamentBuckets] = React.useState<HomeTournamentBuckets>(EMPTY_HOME_TOURNAMENT_BUCKETS);
   const [homeSearchMode, setHomeSearchMode] = React.useState(false);
@@ -2159,7 +2188,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
   React.useEffect(() => {
     const pathname = window.location.pathname;
     if (route.name === 'home') {
-      if (isImportConfirmPath(pathname) || isCreatePath(pathname)) {
+      if (isImportConfirmPath(pathname) || isCreatePath(pathname) || matchScoreAttackAdminPath(pathname) || matchScoreAttackResultsPath(pathname)) {
         window.history.replaceState(window.history.state, '', HOME_PATH);
       }
       return;
@@ -2549,6 +2578,10 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
         return t('common.page_title.submit');
       case 'settings':
         return t('settings.title');
+      case 'sa-admin':
+        return t('score_attack.admin.title');
+      case 'sa-results':
+        return t('score_attack.results.title');
       default:
         return '';
     }
@@ -3032,6 +3065,13 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
             </div>
           </div>
         ) : null}
+
+        {(route.name === 'sa-admin' || route.name === 'sa-results') && (
+          <Typography role="status">
+            {t(route.name === 'sa-admin' && !readScoreAttackAdminToken(route.tournamentId)
+              ? 'score_attack.error.admin_token_required' : 'score_attack.route.preparing')}
+          </Typography>
+        )}
 
         {route.name === 'home' && (
           <>
