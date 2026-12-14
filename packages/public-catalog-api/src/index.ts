@@ -40,6 +40,7 @@ import {
   matchPublicTournamentItemPath,
   matchPublicTournamentPayloadPath,
 } from './routes.js';
+import { handleScoreAttackRequest, type ScoreAttackDependencies } from './sa/router.js';
 
 const MAX_REQUEST_BODY_BYTES = 32 * 1024;
 const PUBLIC_TOURNAMENTS_ROUTE_METHODS = ['GET', 'POST', 'OPTIONS'] as const;
@@ -61,7 +62,7 @@ class ApiError extends Error {
   }
 }
 
-export interface PublicCatalogWorkerDependencies {
+export interface PublicCatalogWorkerDependencies extends ScoreAttackDependencies {
   createRepository?: (db: D1Database) => PublicTournamentRepository;
   now?: () => Date;
   randomUUID?: () => string;
@@ -474,6 +475,9 @@ export function createWorkerHandler(
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
+      if (url.pathname.startsWith('/api/sa/')) {
+        return handleScoreAttackRequest(request, env, dependencies);
+      }
       const publicIdForPayload = matchPublicTournamentPayloadPath(url.pathname);
       const publicIdForItem = publicIdForPayload ? null : matchPublicTournamentItemPath(url.pathname);
       const isPublicTournamentCollectionPath =
