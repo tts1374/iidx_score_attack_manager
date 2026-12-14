@@ -11,6 +11,7 @@ import type { CreateSqliteWorkerClientOptions, IdFactory } from '@iidx/db';
 import { FetchPublicCatalogClient, type PublicCatalogClient } from './public-catalog-client';
 import { resolvePublicCatalogRuntimeConfig } from './public-catalog-config';
 import { resolveSongMasterRuntimeConfig } from './song-master-config';
+import { FetchScoreAttackClient, type ScoreAttackClient } from './score-attack-client';
 
 export interface AppServices {
   sqliteClient: SqliteWorkerClient;
@@ -18,6 +19,7 @@ export interface AppServices {
   appDb: AppDatabase;
   songMasterService: SongMasterService;
   publicCatalogClient: PublicCatalogClient;
+  scoreAttackClient: ScoreAttackClient;
 }
 
 export interface AppServiceOverrides {
@@ -26,6 +28,7 @@ export interface AppServiceOverrides {
   appDb?: AppDatabase;
   songMasterService?: SongMasterService;
   publicCatalogClient?: PublicCatalogClient;
+  scoreAttackClient?: ScoreAttackClient;
   clock?: RuntimeClock;
   idFactory?: IdFactory;
   fetchImpl?: typeof fetch;
@@ -69,5 +72,6 @@ export async function createAppServices(overrides: AppServiceOverrides = {}): Pr
     appDb,
     songMasterService,
     publicCatalogClient,
+    scoreAttackClient: overrides.scoreAttackClient ?? new FetchScoreAttackClient(publicCatalogConfig, overrides.fetchImpl),
   };
 }
