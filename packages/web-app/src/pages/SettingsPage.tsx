@@ -837,11 +837,11 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
 
       <Card variant="outlined" sx={cardSx} data-testid="settings-player-card">
         <Typography variant="h6" component="h2" fontWeight={700}>{t('score_attack.player.title')}</Typography>
-        <TextField label={t('score_attack.player.dj_name')} value={profile.djName}
+        <TextField size="small" label={t('score_attack.player.dj_name')} value={profile.djName}
           disabled={!profileLoaded || profileSaving} inputProps={{ maxLength: 12 }}
           error={profile.djName.length > 12} helperText={profile.djName.length > 12 ? t('score_attack.player.dj_name_limit') : undefined}
           onChange={(event) => { setProfile({ ...profile, djName: event.target.value }); setProfileFeedback(null); }} />
-        <TextField select label={t('score_attack.player.default_play_env')} value={profile.defaultPlayEnv}
+        <TextField size="small" select label={t('score_attack.player.default_play_env')} value={profile.defaultPlayEnv}
           disabled={!profileLoaded || profileSaving}
           onChange={(event) => { setProfile({ ...profile, defaultPlayEnv: event.target.value as PlayerProfile['defaultPlayEnv'] }); setProfileFeedback(null); }}>
           <MenuItem value="">{t('score_attack.player.env_unset')}</MenuItem>
@@ -858,22 +858,24 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
         {profileFeedback ? <Alert severity={profileFeedback === 'saved' ? 'success' : 'error'}>
           {t(profileFeedback === 'saved' ? 'score_attack.player.saved' : 'score_attack.player.save_failed')}
         </Alert> : null}
-        <Accordion sx={accordionSx}>
-          <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography>{t('common.detail')}</Typography></AccordionSummary>
-          <AccordionDetails>
-            <Stack spacing={1}>
-              <Typography variant="body2">{t('score_attack.player.browser_id')}</Typography>
-              <Typography component="code" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{browserId}</Typography>
-              <Button startIcon={<ContentCopyIcon />} disabled={!browserId} onClick={() => {
-                void (async () => {
-                  try { await navigator.clipboard.writeText(browserId); setBrowserCopyResult('copied'); }
-                  catch { setBrowserCopyResult('failed'); }
-                })();
-              }}>{t('common.copy')}</Button>
-              {browserCopyResult ? <Typography role="status">{t(browserCopyResult === 'copied' ? 'settings.logs.copied' : 'settings.logs.copy_failed')}</Typography> : null}
-            </Stack>
-          </AccordionDetails>
-        </Accordion>
+        <Box>
+          <Accordion disableGutters elevation={0} sx={accordionSx}>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="body2" fontWeight={700}>{t('common.detail')}</Typography></AccordionSummary>
+            <AccordionDetails>
+              <Stack spacing={1}>
+                <Typography variant="body2">{t('score_attack.player.browser_id')}</Typography>
+                <Typography component="code" sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{browserId}</Typography>
+                <Button startIcon={<ContentCopyIcon />} disabled={!browserId} onClick={() => {
+                  void (async () => {
+                    try { await navigator.clipboard.writeText(browserId); setBrowserCopyResult('copied'); }
+                    catch { setBrowserCopyResult('failed'); }
+                  })();
+                }}>{t('common.copy')}</Button>
+                {browserCopyResult ? <Typography role="status">{t(browserCopyResult === 'copied' ? 'settings.logs.copied' : 'settings.logs.copy_failed')}</Typography> : null}
+              </Stack>
+            </AccordionDetails>
+          </Accordion>
+        </Box>
       </Card>
 
       <Card variant="outlined" sx={cardSx}>

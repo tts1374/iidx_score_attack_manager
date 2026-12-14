@@ -37,7 +37,7 @@ Verify defaults and online metadata round trips, draft restoration/limits, profi
 - [x] Full validation and compatibility regression checks.
 - [x] Before/after screenshot evidence and agent visual review.
 - [x] Final validation record and clean committed status.
-- [ ] Owner screenshot approval and Neon review (follow-up gate; no push/PR authorized).
+- [ ] Owner screenshot approval and Neon re-review of UI follow-up (no push/PR authorized).
 
 ## Validation record
 
@@ -67,3 +67,16 @@ Residual limits: no live API/OPFS end-to-end call was made. If remote creation s
 At final inspection, the local `origin/main` reference was `6fb7a077f90d35a191496aac2261ca682e5c238c`; this branch and all BEFORE captures intentionally keep the requested BASE_SHA. No rebase/merge was performed.
 
 Retrospective: corrected a test expectation that omitted UUID from the existing definition hash, normalized patch-tool CRLF before delivery, and refined only the new dialog's mobile margin after visual inspection. No reusable policy change was needed; existing encoding and screenshot checks detected these issues.
+
+## Neon UI follow-up
+
+Review base: `242fd431cb0ad6c49326e8a1b84478e039c7cb1c`. Neon reported no logic, DB or i18n findings and requested three local UI adjustments. This follow-up changes only SettingsPage, CreateTournamentPage and this validation record.
+
+- Player inputs and online organizer/rules/rule-selector inputs use the existing small size. Player details use disableGutters, elevation zero and the existing body2/bold label. A local Box makes the accordion the first element of its type, letting MUI hide its divider without changing shared styles or existing cards.
+- Step 0 retains the switch at the top and places optional online fields at the end of the existing field stack after the period.
+- Step 2 retains the edit header first, appends online information as existing definition-list items and places the one-time-key warning after the list.
+- All four required version/lint/test/build commands were rerun after the final source edits and passed; package test counts remain 163/70/49/318/403 (1,003 total). No additional tests were needed for these presentation-only changes; existing behavior tests and browser rendering cover the change.
+- All 12 comparison PNGs were regenerated at the same ignored paths and inspected in light/dark at 375x812. All document widths were 375px, browser errors were empty, and the player accordion computed shadow was none with its ::before display none. The Step 2 capture centers the confirmation card so its header and warning are visible above the existing sticky footer.
+- UTF-8/no BOM/LF and diff checks passed. Local commit only; owner screenshot approval and UI re-review remain pending.
+
+Retrospective for this follow-up: browser inspection showed that the requested accordion flags alone removed the shadow but left MUI's divider; the local wrapper completed the requested visual result. No shared style or policy changes were needed.

@@ -487,16 +487,6 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
             control={<Switch checked={draft.onlineEnabled === true} disabled={!props.scoreAttackAvailable || props.saving}
               onChange={(_, checked) => props.onDraftChange((current) => ({ ...current, onlineEnabled: checked }))} />} />
           {!props.scoreAttackAvailable ? <Alert severity="info">{t('score_attack.create.unavailable_local')}</Alert> : null}
-          {draft.onlineEnabled ? <>
-            <TextField fullWidth label={t('score_attack.create.organizer_name')} value={draft.organizerName ?? ''}
-              inputProps={{ maxLength: 50 }} error={Boolean(validation.organizerNameError)}
-              helperText={validation.organizerNameError ? t(validation.organizerNameError) : undefined}
-              onChange={(event) => props.onDraftChange((current) => ({ ...current, organizerName: event.target.value }))} />
-            <TextField fullWidth multiline minRows={2} label={t('score_attack.create.rule_summary')} value={draft.ruleSummary ?? ''}
-              inputProps={{ maxLength: 500 }} error={Boolean(validation.ruleSummaryError)}
-              helperText={validation.ruleSummaryError ? t(validation.ruleSummaryError) : undefined}
-              onChange={(event) => props.onDraftChange((current) => ({ ...current, ruleSummary: event.target.value }))} />
-          </> : null}
           <h2 className="createSectionTitle">
             {t('create_tournament.step.basic_title')}
           </h2>
@@ -623,6 +613,16 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
 
               <p className="hintText periodSummaryText">{periodText}</p>
             </div>
+            {draft.onlineEnabled ? <>
+              <TextField size="small" fullWidth label={t('score_attack.create.organizer_name')} value={draft.organizerName ?? ''}
+                inputProps={{ maxLength: 50 }} error={Boolean(validation.organizerNameError)}
+                helperText={validation.organizerNameError ? t(validation.organizerNameError) : undefined}
+                onChange={(event) => props.onDraftChange((current) => ({ ...current, organizerName: event.target.value }))} />
+              <TextField size="small" fullWidth multiline minRows={2} label={t('score_attack.create.rule_summary')} value={draft.ruleSummary ?? ''}
+                inputProps={{ maxLength: 500 }} error={Boolean(validation.ruleSummaryError)}
+                helperText={validation.ruleSummaryError ? t(validation.ruleSummaryError) : undefined}
+                onChange={(event) => props.onDraftChange((current) => ({ ...current, ruleSummary: event.target.value }))} />
+            </> : null}
           </div>
         </section>
       ) : null}
@@ -872,7 +872,7 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
                   </div>
 
                   {draft.onlineEnabled ? <>
-                    <TextField select fullWidth label={t('score_attack.create.rule')} value={row.ruleType ?? 'ex_score'}
+                    <TextField size="small" select fullWidth label={t('score_attack.create.rule')} value={row.ruleType ?? 'ex_score'}
                       onChange={(event) => updateRow(row.key, (current) => ({ ...current, ruleType: event.target.value as 'ex_score' | 'miss_count' }))}>
                       <MenuItem value="ex_score">{t('score_attack.create.rule_ex_score')}</MenuItem>
                       <MenuItem value="miss_count">{t('score_attack.create.rule_miss_count')}</MenuItem>
@@ -899,12 +899,6 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
               {t('create_tournament.step.confirm_title')}
             </h2>
             <article className="chartRowCard createConfirmInfoCard">
-              {draft.onlineEnabled ? <>
-                <Typography>{t('score_attack.create.online_enabled')}</Typography>
-                {draft.organizerName?.trim() ? <Typography>{t('score_attack.create.organizer_name')}: {draft.organizerName.trim()}</Typography> : null}
-                {draft.ruleSummary?.trim() ? <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t('score_attack.create.rule_summary')}: {draft.ruleSummary.trim()}</Typography> : null}
-                <Alert severity="warning">{t('score_attack.create.admin_once_notice')}</Alert>
-              </> : null}
               <div className="createConfirmCardHeader">
                 <button
                   type="button"
@@ -931,7 +925,22 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
                   <dt>{t('create_tournament.field.period.label_plain')}</dt>
                   <dd>{periodText}</dd>
                 </div>
+                {draft.onlineEnabled ? <>
+                  <div className="createConfirmInfoItem">
+                    <dt>{t('score_attack.create.online_enabled')}</dt>
+                    <dd>{t('common.enabled')}</dd>
+                  </div>
+                  {draft.organizerName?.trim() ? <div className="createConfirmInfoItem">
+                    <dt>{t('score_attack.create.organizer_name')}</dt>
+                    <dd>{draft.organizerName.trim()}</dd>
+                  </div> : null}
+                  {draft.ruleSummary?.trim() ? <div className="createConfirmInfoItem">
+                    <dt>{t('score_attack.create.rule_summary')}</dt>
+                    <dd style={{ whiteSpace: 'pre-wrap' }}>{draft.ruleSummary.trim()}</dd>
+                  </div> : null}
+                </> : null}
               </dl>
+              {draft.onlineEnabled ? <Alert severity="warning">{t('score_attack.create.admin_once_notice')}</Alert> : null}
             </article>
           </section>
 
