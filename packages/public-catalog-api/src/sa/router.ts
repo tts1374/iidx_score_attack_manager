@@ -1,6 +1,5 @@
 import {
   sha256Text,
-  type ScoreAttackApiErrorCode,
   type ScoreAttackApiErrorResponse,
   type ScoreAttackSettingsUpdateRequest,
   type ScoreAttackSettingsUpdateResponse,
@@ -15,8 +14,13 @@ import {
   D1ScoreAttackRepository,
   toScoreAttackTournament,
   verifyAdminToken,
+  toSubmission,
   type ScoreAttackRepository,
 } from './repository.js';
+import { handleScoreAttackOcrRequest } from './ocr.js';
+import { ScoreAttackRequestError } from './request.js';
+import { getEvidence, reviewInput, submitScore } from './submissions.js';
+import { buildResults } from './results.js';
 
 const MAX_BODY_BYTES = 64 * 1024;
 const SA_ALLOWED_HEADERS = 'content-type, x-browser-id, x-admin-token';
@@ -26,12 +30,7 @@ export interface ScoreAttackDependencies {
   generateAdminToken?: () => string;
   now?: () => Date;
   randomUUID?: () => string;
-}
-
-class ScoreAttackRequestError extends Error {
-  constructor(readonly status: number, readonly code: ScoreAttackApiErrorCode, message: string) {
-    super(message);
-  }
+  fetchImpl?: typeof fetch;
 }
 
 export function generateAdminToken(): string {
@@ -170,14 +169,20 @@ async function readJson(request: Request): Promise<unknown> {
 }
 
 export async function handleScoreAttackRequest(
-  request: Request, env: PublicCatalogEnv, dependencies: ScoreAttackDependencies = {},
+  request: Request, env: PublicCatalogEnv, dependencies: ScoreAttackDependencies = {}, ctx?: ExecutionContext,
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
   const collection = path === '/api/sa/tournaments';
   const item = /^\/api\/sa\/tournaments\/([^/]+)$/.exec(path);
   const settings = /^\/api\/sa\/tournaments\/([^/]+)\/admin\/settings$/.exec(path);
-  // Add future OCR, submission and result routes here, before dispatch below.
-  const methods = collection ? ['POST', 'OPTIONS'] : item ? ['GET', 'OPTIONS'] : settings ? ['PATCH', 'OPTIONS'] : ['OPTIONS'];
+  const ocr = path === '/api/sa/ocr';
+  const image = path.startsWith('/api/sa/images/');
+  const submissions = /^\/api\/sa\/tournaments\/([^/]+)\/submissions$/.exec(path);
+  const adminList = /^\/api\/sa\/tournaments\/([^/]+)\/admin\/submissions$/.exec(path);
+  const review = /^\/api\/sa\/tournaments\/([^/]+)\/admin\/submissions\/([^/]+)$/.exec(path);
+  const results = /^\/api\/sa\/tournaments\/([^/]+)\/results$/.exec(path);
+  const methods = collection || ocr || submissions ? ['POST', 'OPTIONS']
+    : item || image || adminList || results ? ['GET', 'OPTIONS'] : settings || review ? ['PATCH', 'OPTIONS'] : ['OPTIONS'];
   let origin: string | null = null;
   const respond = (status: number, body?: unknown): Response => {
     const headers = origin ? createCorsHeaders(origin, methods, SA_ALLOWED_HEADERS) : createVaryHeaders();
@@ -190,12 +195,22 @@ export async function handleScoreAttackRequest(
     const config = parsePublicCatalogConfig(env);
     origin = resolveCorsContext(request.headers.get('Origin'), config.allowedOrigins).allowedOrigin;
     if (!origin) throw new ScoreAttackRequestError(403, 'FORBIDDEN', 'origin not allowed');
-    if (!collection && !item && !settings) throw new ScoreAttackRequestError(404, 'NOT_FOUND', 'route not found');
+    if (!collection && !item && !settings && !ocr && !image && !submissions && !adminList && !review && !results) throw new ScoreAttackRequestError(404, 'NOT_FOUND', 'route not found');
     if (request.method === 'OPTIONS') return respond(204);
     if (!methods.includes(request.method)) throw new ScoreAttackRequestError(405, 'BAD_REQUEST', 'method not allowed');
     const repository = dependencies.createScoreAttackRepository?.(env.DB) ?? new D1ScoreAttackRepository(env.DB);
     const randomUUID = dependencies.randomUUID ?? (() => crypto.randomUUID());
     const now = dependencies.now ?? (() => new Date());
+    if (ocr) return handleScoreAttackOcrRequest(request, env, {
+      allowedOrigin: origin, ...(dependencies.fetchImpl ? { fetchImpl: dependencies.fetchImpl } : {}), nowMs: () => now().getTime(),
+      resolveNotesBySongId: (songId) => repository.getSongNotesById(songId),
+    });
+    if (image) {
+      const response = await getEvidence(request, env, repository, path);
+      const headers = respond(200).headers;
+      headers.set('Content-Type', response.headers.get('Content-Type')!);
+      return new Response(response.body, { headers });
+    }
     if (collection) {
       const input = createInput(await readJson(request), randomUUID);
       const adminToken = (dependencies.generateAdminToken ?? generateAdminToken)();
@@ -213,7 +228,7 @@ export async function handleScoreAttackRequest(
       };
       return respond(201, body);
     }
-    const id = (item ?? settings)![1]!;
+    const id = (item ?? settings ?? submissions ?? adminList ?? review ?? results)![1]!;
     const token = request.headers.get('X-Admin-Token');
     if (settings && !token?.trim()) throw new ScoreAttackRequestError(401, 'UNAUTHORIZED', 'admin token is required');
     const stored = await repository.getTournamentById(id);
@@ -222,8 +237,34 @@ export async function handleScoreAttackRequest(
       const body: ScoreAttackTournamentResponse = { tournament: toScoreAttackTournament(stored) };
       return respond(200, body);
     }
-    if (!await verifyAdminToken(token!, stored.record.adminTokenHash)) {
+    if (submissions) {
+      const result = await submitScore(request, env, repository, stored, now(), randomUUID, ctx);
+      return respond(result.status, result.body);
+    }
+    const validAdmin = Boolean(token?.trim()) && await verifyAdminToken(token!, stored.record.adminTokenHash);
+    if (results) {
+      if (!stored.record.isResultPublic && !validAdmin) throw new ScoreAttackRequestError(403, 'RESULTS_NOT_PUBLIC', 'Results are not public yet.');
+      return respond(200, await buildResults(stored, await repository.listApprovedSubmissionsForResults(id)));
+    }
+    if (!validAdmin) {
       throw new ScoreAttackRequestError(401, 'UNAUTHORIZED', 'invalid admin token');
+    }
+    if (adminList) {
+      const query = new URL(request.url).searchParams;
+      const status = query.get('status');
+      if (status !== null && status !== 'approved' && status !== 'needs_review' && status !== 'rejected') validationError('invalid status');
+      const listing = await repository.listSubmissionsForAdmin(id, { ...(status ? { status } : {}), ...(query.has('songId') ? { songId: query.get('songId')! } : {}) });
+      return respond(200, { counts: listing.counts, items: listing.items.map(toSubmission) });
+    }
+    if (review) {
+      const previous = await repository.getSubmissionById(id, review[2]!);
+      if (!previous) throw new ScoreAttackRequestError(404, 'NOT_FOUND', 'submission not found');
+      const song = stored.songs.find((s) => s.id === previous.songId);
+      if (!song) throw new ScoreAttackRequestError(404, 'NOT_FOUND', 'song not found');
+      const patch = reviewInput(await readJson(request), previous, song);
+      const updated = await repository.reviewSubmission(id, previous.id, patch, now().toISOString());
+      if (!updated) throw new ScoreAttackRequestError(404, 'NOT_FOUND', 'submission not found');
+      return respond(200, { submission: toSubmission(updated) });
     }
     const patch = settingsInput(await readJson(request));
     const updated = await repository.updateTournamentSettings(id, patch, now().toISOString());
@@ -233,7 +274,8 @@ export async function handleScoreAttackRequest(
   } catch (error) {
     const failure = error instanceof ScoreAttackRequestError ? error
       : new ScoreAttackRequestError(500, 'INTERNAL_ERROR', 'failed to process score attack request');
-    const body: ScoreAttackApiErrorResponse = { error: { code: failure.code, message: failure.message } };
+    const body: ScoreAttackApiErrorResponse = { error: { code: failure.code, message: failure.message,
+      ...(failure.details ? { details: failure.details } : {}) } };
     return respond(failure.status, body);
   }
 }

@@ -3,6 +3,10 @@ import {
   type ScoreAttackSettingsUpdateRequest,
   type ScoreAttackSong,
   type ScoreAttackTournament,
+  type SubmissionRecord,
+  type ScoreAttackSubmissionReviewRequest,
+  type ScoreAttackAdminSubmissionsRequest,
+  type ScoreAttackAdminSubmissionsResponse,
 } from '@iidx/shared';
 
 export interface ScoreAttackTournamentRecord extends Omit<ScoreAttackTournament, 'songs'> {
@@ -21,6 +25,54 @@ export interface ScoreAttackRepository {
   createTournamentWithSongs(record: ScoreAttackTournamentRecord, songs: ScoreAttackSong[]): Promise<boolean>;
   getTournamentById(id: string): Promise<StoredScoreAttackTournament | null>;
   updateTournamentSettings(id: string, patch: ScoreAttackSettingsUpdateRequest, updatedAt: string): Promise<StoredScoreAttackTournament | null>;
+  getSongNotesById(songId: string): Promise<number | null>;
+  getSubmissionByUniqueKey(tournamentId: string, songId: string, browserId: string): Promise<StoredSubmission | null>;
+  upsertSubmission(record: StoredSubmission): Promise<SubmissionUpsertResult>;
+  listSubmissionsForAdmin(tournamentId: string, filters: ScoreAttackAdminSubmissionsRequest): Promise<{ counts: ScoreAttackAdminSubmissionsResponse['counts']; items: StoredSubmission[] }>;
+  getSubmissionById(tournamentId: string, submissionId: string): Promise<StoredSubmission | null>;
+  reviewSubmission(tournamentId: string, submissionId: string, patch: ScoreAttackSubmissionReviewRequest, reviewedAt: string): Promise<StoredSubmission | null>;
+  listApprovedSubmissionsForResults(tournamentId: string): Promise<StoredSubmission[]>;
+}
+
+export interface StoredSubmission extends Omit<SubmissionRecord, 'imageUrl'> {
+  browserId: string;
+  imageKey: string | null;
+  imageSha256: string | null;
+}
+
+export interface SubmissionUpsertResult {
+  submission: StoredSubmission;
+  isUpdated: boolean;
+  previousImageKey: string | null;
+}
+
+const submissionColumns = {
+  id: 'id', tournamentId: 'tournament_id', songId: 'song_id', browserId: 'browser_id',
+  djName: 'dj_name', playEnv: 'play_env', playOption: 'play_option', exScore: 'ex_score',
+  missCount: 'miss_count', pgreat: 'pgreat', great: 'great', bad: 'bad', poor: 'poor',
+  ocrExScore: 'ocr_ex_score', ocrMissCount: 'ocr_miss_count', ocrVerified: 'ocr_verified',
+  isManualEdited: 'is_manual_edited', ocrStatus: 'ocr_status', status: 'status', reviewNote: 'review_note',
+  reviewedAt: 'reviewed_at', imageKey: 'image_key', imageSha256: 'image_sha256',
+  submittedAt: 'submitted_at', updatedAt: 'updated_at',
+} as const satisfies Record<keyof StoredSubmission, string>;
+const submissionSelect = Object.entries(submissionColumns).map(([key, column]) => `${column} AS ${key}`).join(', ');
+type SubmissionRow = Omit<StoredSubmission, 'ocrVerified' | 'isManualEdited'> & { ocrVerified: number; isManualEdited: number };
+function fromSubmissionRow(row: SubmissionRow): StoredSubmission {
+  return { ...row, ocrVerified: row.ocrVerified === 1, isManualEdited: row.isManualEdited === 1 };
+}
+
+/** Explicit DTO allowlist excludes browser identity and internal storage metadata. */
+export function toSubmission(s: StoredSubmission): SubmissionRecord {
+  return {
+    id: s.id, tournamentId: s.tournamentId, songId: s.songId, djName: s.djName,
+    playEnv: s.playEnv, playOption: s.playOption, exScore: s.exScore, missCount: s.missCount,
+    pgreat: s.pgreat, great: s.great, bad: s.bad, poor: s.poor,
+    ocrExScore: s.ocrExScore, ocrMissCount: s.ocrMissCount, ocrVerified: s.ocrVerified,
+    isManualEdited: s.isManualEdited, ocrStatus: s.ocrStatus, status: s.status,
+    reviewNote: s.reviewNote, reviewedAt: s.reviewedAt,
+    imageUrl: s.imageKey ? `/api/sa/images/${s.imageKey}` : null,
+    submittedAt: s.submittedAt, updatedAt: s.updatedAt,
+  };
 }
 
 interface TournamentRow {
@@ -82,6 +134,75 @@ export async function verifyAdminToken(providedToken: string, expectedHash: stri
 
 export class D1ScoreAttackRepository implements ScoreAttackRepository {
   constructor(private readonly db: D1Database) {}
+
+  async getSongNotesById(songId: string): Promise<number | null> {
+    const row = await this.db.prepare('SELECT notes FROM tournament_songs WHERE id = ?').bind(songId).first<{ notes: number | null }>();
+    return row?.notes ?? null;
+  }
+
+  async getSubmissionByUniqueKey(tournamentId: string, songId: string, browserId: string): Promise<StoredSubmission | null> {
+    const row = await this.db.prepare(`SELECT ${submissionSelect} FROM submissions WHERE tournament_id = ? AND song_id = ? AND browser_id = ?`)
+      .bind(tournamentId, songId, browserId).first<SubmissionRow>();
+    return row ? fromSubmissionRow(row) : null;
+  }
+
+  async upsertSubmission(record: StoredSubmission): Promise<SubmissionUpsertResult> {
+    const entries = Object.entries(submissionColumns) as [keyof StoredSubmission, string][];
+    const immutable = new Set<keyof StoredSubmission>(['id', 'tournamentId', 'songId', 'browserId', 'submittedAt']);
+    const update = entries.filter(([key]) => !immutable.has(key)).map(([key, column]) =>
+      `${column} = ${key === 'reviewNote' || key === 'reviewedAt' ? 'NULL' : `excluded.${column}`}`).join(', ');
+    // D1 batches are transactional: snapshot and replacement cannot interleave with another UPSERT.
+    const [previous, written] = await this.db.batch<SubmissionRow>([
+      this.db.prepare(`SELECT ${submissionSelect} FROM submissions WHERE tournament_id = ? AND song_id = ? AND browser_id = ?`)
+        .bind(record.tournamentId, record.songId, record.browserId),
+      this.db.prepare(`INSERT INTO submissions (${entries.map(([, column]) => column).join(', ')})
+        VALUES (${entries.map(() => '?').join(', ')})
+        ON CONFLICT(tournament_id, song_id, browser_id) DO UPDATE SET ${update}
+        RETURNING ${submissionSelect}`)
+        .bind(...entries.map(([key]) => typeof record[key] === 'boolean' ? Number(record[key]) : record[key])),
+    ]);
+    const row = written?.results[0];
+    if (!row) throw new Error('Submission UPSERT returned no row');
+    return { submission: fromSubmissionRow(row), isUpdated: Boolean(previous?.results.length), previousImageKey: previous?.results[0]?.imageKey ?? null };
+  }
+
+  async listSubmissionsForAdmin(tournamentId: string, filters: ScoreAttackAdminSubmissionsRequest) {
+    const [counts, items] = await this.db.batch<{ total: number; approved: number; needsReview: number; rejected: number } | SubmissionRow>([
+      this.db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(status = 'approved'), 0) AS approved,
+        COALESCE(SUM(status = 'needs_review'), 0) AS needsReview, COALESCE(SUM(status = 'rejected'), 0) AS rejected
+        FROM submissions WHERE tournament_id = ?`).bind(tournamentId),
+      this.db.prepare(`SELECT ${submissionSelect} FROM submissions WHERE tournament_id = ?
+        AND (? IS NULL OR status = ?) AND (? IS NULL OR song_id = ?) ORDER BY updated_at DESC, id ASC`)
+        .bind(tournamentId, filters.status ?? null, filters.status ?? null, filters.songId ?? null, filters.songId ?? null),
+    ]);
+    return {
+      counts: counts!.results[0] as ScoreAttackAdminSubmissionsResponse['counts'],
+      items: (items!.results as SubmissionRow[]).map(fromSubmissionRow),
+    };
+  }
+
+  async getSubmissionById(tournamentId: string, submissionId: string): Promise<StoredSubmission | null> {
+    const row = await this.db.prepare(`SELECT ${submissionSelect} FROM submissions WHERE tournament_id = ? AND id = ?`)
+      .bind(tournamentId, submissionId).first<SubmissionRow>();
+    return row ? fromSubmissionRow(row) : null;
+  }
+
+  async reviewSubmission(tournamentId: string, submissionId: string, patch: ScoreAttackSubmissionReviewRequest, reviewedAt: string): Promise<StoredSubmission | null> {
+    const row = await this.db.prepare(`UPDATE submissions SET status = ?, ex_score = COALESCE(?, ex_score),
+      miss_count = CASE WHEN ? THEN ? ELSE miss_count END, review_note = ?, reviewed_at = ?,
+      ocr_verified = CASE WHEN (? IS NOT NULL AND ? != ex_score) OR (? AND ? IS NOT miss_count) THEN 0 ELSE ocr_verified END
+      WHERE tournament_id = ? AND id = ? RETURNING ${submissionSelect}`)
+      .bind(patch.status, patch.exScore ?? null, Number(patch.missCount !== undefined), patch.missCount ?? null,
+        patch.reviewNote ?? null, reviewedAt, patch.exScore ?? null, patch.exScore ?? null,
+        Number(patch.missCount !== undefined), patch.missCount ?? null, tournamentId, submissionId).first<SubmissionRow>();
+    return row ? fromSubmissionRow(row) : null;
+  }
+
+  async listApprovedSubmissionsForResults(tournamentId: string): Promise<StoredSubmission[]> {
+    const rows = await this.db.prepare(`SELECT ${submissionSelect} FROM submissions WHERE tournament_id = ? AND status = 'approved'`)
+      .bind(tournamentId).all<SubmissionRow>();
+    return rows.results.map(fromSubmissionRow);
+  }
 
   async createTournamentWithSongs(record: ScoreAttackTournamentRecord, songs: ScoreAttackSong[]): Promise<boolean> {
     const tournament = this.db.prepare(`

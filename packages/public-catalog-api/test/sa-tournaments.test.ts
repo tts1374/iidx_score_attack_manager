@@ -1,11 +1,12 @@
-import { sha256Text, type ScoreAttackSong, type ScoreAttackSettingsUpdateRequest, type ScoreAttackTournamentCreateResponse } from '@iidx/shared';
+import { sha256Text, type ScoreAttackSong, type ScoreAttackTournamentCreateResponse } from '@iidx/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { createWorkerHandler } from '../src/index.js';
 import type { PublicCatalogEnv } from '../src/env.js';
 import { createCorsHeaders } from '../src/cors.js';
+import { MemoryRepository } from './sa-memory-repository.js';
 import {
   D1ScoreAttackRepository, verifyAdminToken,
-  type ScoreAttackRepository, type ScoreAttackTournamentRecord, type StoredScoreAttackTournament,
+  type ScoreAttackRepository, type ScoreAttackTournamentRecord,
 } from '../src/sa/repository.js';
 
 const origin = 'https://example.com';
@@ -17,22 +18,6 @@ const input = {
 };
 const env = { DB: {} as D1Database, ALLOWED_ORIGINS: origin, RATE_LIMIT_SALT: 'test-salt' } satisfies PublicCatalogEnv;
 const context = {} as ExecutionContext;
-
-class MemoryRepository implements ScoreAttackRepository {
-  records = new Map<string, StoredScoreAttackTournament>();
-  async createTournamentWithSongs(record: ScoreAttackTournamentRecord, songs: ScoreAttackSong[]) {
-    if (this.records.has(record.id)) return false;
-    this.records.set(record.id, structuredClone({ record, songs }));
-    return true;
-  }
-  async getTournamentById(key: string) { return this.records.get(key) ?? null; }
-  async updateTournamentSettings(key: string, patch: ScoreAttackSettingsUpdateRequest, updatedAt: string) {
-    const stored = this.records.get(key);
-    if (!stored) return null;
-    Object.assign(stored.record, patch, { updatedAt });
-    return stored;
-  }
-}
 
 function setup(repository: ScoreAttackRepository = new MemoryRepository()) {
   const handler = createWorkerHandler({
