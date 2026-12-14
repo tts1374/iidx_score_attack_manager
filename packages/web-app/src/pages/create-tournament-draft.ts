@@ -7,6 +7,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const CREATE_TOURNAMENT_DRAFT_STORAGE_KEY = 'draft:score_attack:create';
 
 export interface CreateTournamentChartDraft {
+  ruleType?: 'ex_score' | 'miss_count';
   key: string;
   query: string;
   options: SongSummary[];
@@ -18,6 +19,9 @@ export interface CreateTournamentChartDraft {
 }
 
 export interface CreateTournamentDraft {
+  onlineEnabled?: boolean;
+  organizerName?: string;
+  ruleSummary?: string;
   tournamentUuid: string;
   name: string;
   owner: string;
@@ -44,6 +48,8 @@ export type CreateTournamentValidationMessageKey =
   | 'create_tournament.validation.chart_duplicate';
 
 export interface CreateTournamentValidationResult {
+  organizerNameError?: 'score_attack.create.organizer_name_limit' | null;
+  ruleSummaryError?: 'score_attack.create.rule_summary_limit' | null;
   selectedChartIds: number[];
   duplicateChartIds: Set<number>;
   nameError: CreateTournamentValidationMessageKey | null;
@@ -118,6 +124,7 @@ function sanitizeChartSummary(value: unknown): ChartSummary | null {
     difficulty,
     level,
     isActive,
+    notes: typeof value.notes === 'number' && Number.isInteger(value.notes) && value.notes > 0 ? value.notes : null,
   };
 }
 
@@ -151,6 +158,7 @@ function sanitizeChartDraft(value: unknown): CreateTournamentChartDraft | null {
     chartOptions,
     selectedChartId,
     loading: value.loading === true,
+    ruleType: value.ruleType === 'miss_count' ? 'miss_count' : 'ex_score',
   };
 }
 
@@ -164,6 +172,7 @@ export function createEmptyChartDraft(): CreateTournamentChartDraft {
     chartOptions: [],
     selectedChartId: null,
     loading: false,
+    ruleType: 'ex_score',
   };
 }
 
@@ -171,6 +180,9 @@ export function createInitialTournamentDraft(todayDate: string): CreateTournamen
   return {
     tournamentUuid: crypto.randomUUID(),
     name: '',
+    onlineEnabled: false,
+    organizerName: '',
+    ruleSummary: '',
     owner: '',
     hashtag: '',
     startDate: todayDate,
@@ -192,6 +204,9 @@ export function restoreCreateTournamentDraft(value: unknown): CreateTournamentDr
   return {
     tournamentUuid: toNonEmptyString(value.tournamentUuid) ?? crypto.randomUUID(),
     name: toStringValue(value.name),
+    onlineEnabled: value.onlineEnabled === true,
+    organizerName: toStringValue(value.organizerName),
+    ruleSummary: toStringValue(value.ruleSummary),
     owner: '',
     hashtag: toStringValue(value.hashtag),
     startDate: toStringValue(value.startDate),
@@ -295,7 +310,9 @@ export function resolveCreateTournamentValidation(
     missingBasicFields.push('create_tournament.field.period.label_plain');
   }
   const basicCompletedCount = BASIC_REQUIRED_FIELD_COUNT - missingBasicFields.length;
-  const hasRequiredFields = missingBasicFields.length === 0 && periodError === null;
+  const organizerNameError = draft.onlineEnabled && (draft.organizerName ?? '').length > 50 ? 'score_attack.create.organizer_name_limit' as const : null;
+  const ruleSummaryError = draft.onlineEnabled && (draft.ruleSummary ?? '').length > 500 ? 'score_attack.create.rule_summary_limit' as const : null;
+  const hasRequiredFields = missingBasicFields.length === 0 && periodError === null && !organizerNameError && !ruleSummaryError;
 
   const incompleteChartRowCount = draft.rows.filter((row) => row.selectedSong === null || row.selectedChartId === null).length;
   const hasUnselectedChart = incompleteChartRowCount > 0;
@@ -310,6 +327,7 @@ export function resolveCreateTournamentValidation(
 
   return {
     selectedChartIds,
+    ...(draft.onlineEnabled ? { organizerNameError, ruleSummaryError } : {}),
     duplicateChartIds,
     nameError,
     hashtagError,

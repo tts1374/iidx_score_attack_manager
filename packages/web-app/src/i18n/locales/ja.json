@@ -1179,6 +1179,11 @@
   },
   "score_attack": {
     "player": {
+      "dj_name_limit": "DJ NAMEは12文字以内で入力してください。",
+      "default_play_env": "デフォルトプレー環境",
+      "env_unset": "未設定",
+      "browser_id": "ブラウザー識別子",
+      "save_failed": "プレイヤー設定を読み込み・保存できませんでした。設定画面を開き直して再試行してください。",
       "title": "プレイヤー設定",
       "dj_name": "DJ NAME",
       "dj_name_required": "DJ NAMEを入力してください。",
@@ -1193,6 +1198,18 @@
       "local_notice": "この端末のブラウザーに保存します。"
     },
     "create": {
+      "unavailable_local": "オンライン集計は現在利用できません。端末内での大会作成は利用できます。",
+      "organizer_name": "主催者名（任意）",
+      "rule_summary": "ルール説明（任意）",
+      "organizer_name_limit": "主催者名は50文字以内で入力してください。",
+      "rule_summary_limit": "ルール説明は500文字以内で入力してください。",
+      "notes_summary": "総ノーツ数 {{notes}} · MAX {{max}} · AAA基準 {{aaa}}",
+      "notes_unknown": "この譜面のノーツ数は未登録です。",
+      "admin_once_notice": "主催者用の鍵とリンクは作成時の1度だけ表示します。再発行できません。閉じる前に安全な場所に保存してください。",
+      "admin_token": "主催者用の鍵",
+      "results_link": "結果発表リンク",
+      "copy_value": "{{label}}をコピー",
+      "failed": "オンライン大会を作成できませんでした。通信状態と入力内容を確認して再試行してください。",
       "online_enabled": "オンライン集計を使う",
       "online_help": "提出されたスコアをオンラインで集計し、結果を発表できます。",
       "divisions": "集計部門",

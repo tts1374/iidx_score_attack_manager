@@ -1179,6 +1179,11 @@
   },
   "score_attack": {
     "player": {
+      "dj_name_limit": "DJ NAME은 12자 이내로 입력해 주세요.",
+      "default_play_env": "기본 플레이 환경",
+      "env_unset": "미설정",
+      "browser_id": "브라우저 식별자",
+      "save_failed": "플레이어 설정을 불러오거나 저장하지 못했습니다. 설정 화면을 다시 열고 재시도해 주세요.",
       "title": "플레이어 설정",
       "dj_name": "DJ NAME",
       "dj_name_required": "DJ NAME을 입력해 주세요.",
@@ -1193,6 +1198,18 @@
       "local_notice": "이 기기의 브라우저에 저장합니다."
     },
     "create": {
+      "unavailable_local": "현재 온라인 집계를 이용할 수 없습니다. 이 기기에서 대회를 만들 수 있습니다.",
+      "organizer_name": "주최자 이름 (선택)",
+      "rule_summary": "규칙 설명 (선택)",
+      "organizer_name_limit": "주최자 이름은 50자 이내로 입력해 주세요.",
+      "rule_summary_limit": "규칙 설명은 500자 이내로 입력해 주세요.",
+      "notes_summary": "총 노트 수 {{notes}} · MAX {{max}} · AAA 기준 {{aaa}}",
+      "notes_unknown": "이 보면의 노트 수가 등록되지 않았습니다.",
+      "admin_once_notice": "주최자 키와 링크는 생성 시 한 번만 표시되며 재발급할 수 없습니다. 닫기 전에 안전한 곳에 보관해 주세요.",
+      "admin_token": "주최자 키",
+      "results_link": "결과 발표 링크",
+      "copy_value": "{{label}} 복사",
+      "failed": "온라인 대회를 만들지 못했습니다. 연결 상태와 입력 내용을 확인한 뒤 다시 시도해 주세요.",
       "online_enabled": "온라인 집계 사용",
       "online_help": "제출된 점수를 온라인으로 집계하고 결과를 발표할 수 있습니다.",
       "divisions": "집계 부문",

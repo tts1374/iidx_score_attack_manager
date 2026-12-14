@@ -31,7 +31,7 @@ function makeDraft(complete = false): CreateTournamentDraft {
 function renderCreate(initialDraft = makeDraft(), overrides: Partial<Props> = {}) {
   let latestDraft = initialDraft;
   const onConfirmCreate = vi.fn(async () => undefined);
-  const props = { todayDate: '2026-11-09', saving: false, errorMessage: null, debugModeEnabled: false, onConfirmCreate, ...overrides };
+  const props = { scoreAttackAvailable: true, todayDate: '2026-11-09', saving: false, errorMessage: null, debugModeEnabled: false, onConfirmCreate, ...overrides };
   function Harness() {
     const [draft, setDraft] = React.useState(initialDraft);
     latestDraft = draft;
@@ -67,6 +67,50 @@ afterEach(() => {
 });
 
 describe('CreateTournamentPage guidance', () => {
+  it('keeps all online fields absent when OFF through all three steps', async () => {
+    const user = userEvent.setup();
+    renderCreate(makeDraft(true));
+    expect((screen.getByRole('switch') as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByLabelText(i18n.t('score_attack.create.organizer_name'))).toBeNull();
+    expect(screen.queryByLabelText(i18n.t('score_attack.create.rule_summary'))).toBeNull();
+    await user.click(next('charts'));
+    expect(screen.queryByLabelText(i18n.t('score_attack.create.rule'))).toBeNull();
+    expect(screen.queryByText(i18n.t('score_attack.create.notes_unknown'))).toBeNull();
+    await user.click(next('confirm'));
+    expect(screen.queryByText(i18n.t('score_attack.create.admin_once_notice'))).toBeNull();
+  });
+
+  it('adds optional organizer fields, rule selection, automatic notes and the one-time link notice only when ON', async () => {
+    const user = userEvent.setup();
+    const draft = makeDraft(true);
+    draft.rows[0]!.chartOptions = [{ ...chart, notes: 1234 }];
+    const view = renderCreate(draft);
+    await user.click(screen.getByRole('switch'));
+    await user.type(screen.getByLabelText(i18n.t('score_attack.create.organizer_name')), 'Organizer');
+    await user.type(screen.getByLabelText(i18n.t('score_attack.create.rule_summary')), 'Rules');
+    await user.click(next('charts'));
+    expect(screen.getByText(i18n.t('score_attack.create.notes_summary', { notes: 1234, max: 2468, aaa: 2194 }))).toBeTruthy();
+    await user.click(screen.getByRole('combobox', { name: i18n.t('score_attack.create.rule') }));
+    await user.click(screen.getByRole('option', { name: i18n.t('score_attack.create.rule_miss_count') }));
+    expect(view.getDraft().rows[0]?.ruleType).toBe('miss_count');
+    await user.click(next('confirm'));
+    expect(screen.getByText(i18n.t('score_attack.create.admin_once_notice'))).toBeTruthy();
+    expect(screen.getByText(new RegExp(i18n.t('score_attack.create.rule_miss_count')))).toBeTruthy();
+    expect(screen.getByText(/Organizer/)).toBeTruthy();
+  });
+
+  it('shows missing notes and restores local creation when the online service is unavailable', async () => {
+    const user = userEvent.setup();
+    const view = renderCreate({ ...makeDraft(true), onlineEnabled: true }, { scoreAttackAvailable: false });
+    await waitFor(() => expect(view.getDraft().onlineEnabled).toBe(false));
+    expect((screen.getByRole('switch') as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText(i18n.t('score_attack.create.unavailable_local'))).toBeTruthy();
+    expect((next('charts') as HTMLButtonElement).disabled).toBe(false);
+    view.unmount();
+    renderCreate({ ...makeDraft(true), onlineEnabled: true });
+    await user.click(next('charts'));
+    expect(screen.getByText(i18n.t('score_attack.create.notes_unknown'))).toBeTruthy();
+  });
   it('counts missing basic fields, groups the dates as one field, and keeps the next step disabled', async () => {
     const user = userEvent.setup();
     renderCreate({ ...makeDraft(), name: '', hashtag: '', startDate: '', endDate: '' });

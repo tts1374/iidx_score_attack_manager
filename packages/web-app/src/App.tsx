@@ -43,6 +43,9 @@ import { useTranslation } from 'react-i18next';
 
 import { APP_LANGUAGE_SETTING_KEY, ensureI18n, normalizeLanguage, type AppLanguage } from './i18n';
 import { ImportQrScannerDialog } from './components/ImportQrScannerDialog';
+import { ScoreAttackCreatedDialog, type CreatedOnlineTournament } from './components/ScoreAttackCreatedDialog';
+import { createOnlineTournament } from './services/score-attack-create';
+import { ScoreAttackClientError } from './services/score-attack-client';
 import { UnsupportedScreen } from './components/UnsupportedScreen';
 import type { UnsupportedScreenProps } from './components/UnsupportedScreen';
 import { CreateTournamentPage } from './pages/CreateTournamentPage';
@@ -1099,7 +1102,7 @@ async function resolveOpfsStatus(): Promise<AppInfoCardData['opfsStatus']> {
 }
 
 export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
-  const { appDb, opfs, publicCatalogClient, songMasterService } = useAppServices();
+  const { appDb, opfs, publicCatalogClient, scoreAttackClient, songMasterService } = useAppServices();
   const { t } = useTranslation();
   const theme = useTheme();
   const prefersReducedMotion = usePrefersReducedMotion();
@@ -1193,6 +1196,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
   const [createDraft, setCreateDraft] = React.useState<CreateTournamentDraft | null>(null);
   const [createDraftDirty, setCreateDraftDirty] = React.useState(false);
   const [createSaving, setCreateSaving] = React.useState(false);
+  const [createdOnlineTournament, setCreatedOnlineTournament] = React.useState<CreatedOnlineTournament | null>(null);
   const [createSaveError, setCreateSaveError] = React.useState<string | null>(null);
   const [createDraftDialogState, setCreateDraftDialogState] = React.useState<CreateDraftDialogState>({ kind: 'none' });
   const [debugModeEnabled, setDebugModeEnabled] = React.useState(() => readDebugMode());
@@ -2461,6 +2465,14 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
     setCreateSaving(true);
     setCreateSaveError(null);
     try {
+      if (createDraft.onlineEnabled) {
+        const created = await createOnlineTournament(createDraft, scoreAttackClient, appDb);
+        clearStoredCreateDraft();
+        setCreateDraftDirty(false);
+        setCreatedOnlineTournament(created);
+        await refreshTournamentList();
+        return;
+      }
       const input = buildCreateTournamentInput(createDraft, validation.selectedChartIds);
       const publishPayload = buildPublicTournamentPayload(input.tournamentUuid ?? crypto.randomUUID(), input);
       const publishEnabled = publicCatalogClient.isAvailable();
@@ -2484,7 +2496,9 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
         startBackgroundTournamentPublication(tournamentUuid, publishPayload);
       }
     } catch (error) {
-      setCreateSaveError(resolveErrorMessage(t, error, 'error.description.generic'));
+      setCreateSaveError(createDraft.onlineEnabled
+        ? t(error instanceof ScoreAttackClientError && error.kind === 'unavailable' ? 'score_attack.error.unavailable' : 'score_attack.create.failed')
+        : resolveErrorMessage(t, error, 'error.description.generic'));
     } finally {
       setCreateSaving(false);
     }
@@ -2493,6 +2507,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
     createDraft,
     createSaving,
     publicCatalogClient,
+    scoreAttackClient,
     pushToast,
     refreshTournamentList,
     resetRoute,
@@ -3235,6 +3250,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
 
         {route.name === 'create' && createDraft && (
           <CreateTournamentPage
+            scoreAttackAvailable={scoreAttackClient.isAvailable()}
             draft={createDraft}
             todayDate={todayDate}
             saving={createSaving}
@@ -3296,6 +3312,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
 
         {route.name === 'settings' && (
           <SettingsPage
+            playerSettingsDb={appDb}
             appInfo={appInfoSnapshot}
             songMasterMeta={songMasterMeta}
             language={language}
@@ -3315,6 +3332,15 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
             onResetLocalData={resetLocalData}
           />
         )}
+
+        {createdOnlineTournament ? <ScoreAttackCreatedDialog created={createdOnlineTournament} onClose={() => {
+          const tournamentUuid = createdOnlineTournament.tournamentUuid;
+          setCreatedOnlineTournament(null);
+          setCreateDraft(null);
+          void reloadDetail(tournamentUuid).then((loaded) => {
+            if (loaded) resetRoute({ name: 'detail', tournamentUuid });
+          });
+        }} /> : null}
 
         <Drawer
           anchor="bottom"
