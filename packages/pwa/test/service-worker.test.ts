@@ -51,8 +51,9 @@ async function fetchEvent(url: string, options: { method?: string; mode?: string
   // Navigation requests cannot be constructed in Node; model the browser event boundary.
   const request = { url, method: 'GET', mode: 'cors', cache: 'default', ...options };
   let pending: Promise<Response> | undefined;
-  listeners.fetch!({ request, respondWith: (result: Promise<Response>) => { pending = result; } } as never);
-  return { request, response: await pending };
+  const respondWith = vi.fn((result: Promise<Response>) => { pending = result; });
+  listeners.fetch!({ request, respondWith } as never);
+  return { request, respondWith, response: await pending };
 }
 
 function expectIsolation(response: Response | undefined) {
@@ -73,7 +74,8 @@ describe('Score Attack SW Network-Only boundary', () => {
   ])('never reads/writes Cache API for %s', async (url) => {
     expect(bypass(url)).toBe(true);
     match.mockResolvedValue(new Response('stale cached private response'));
-    const { request, response } = await fetchEvent(url);
+    const { request, respondWith, response } = await fetchEvent(url);
+    expect(respondWith).toHaveBeenCalledTimes(1);
     expect(network).toHaveBeenCalledWith(request, { cache: 'no-store' });
     expect(await response?.text()).toBe('network');
     expectIsolation(response);
@@ -82,10 +84,27 @@ describe('Score Attack SW Network-Only boundary', () => {
     expect(put).not.toHaveBeenCalled();
   });
 
-  it.each(['POST', 'PATCH', 'DELETE'])('also fetches %s API requests with no-store', async (method) => {
-    const { request } = await fetchEvent('https://worker.test/api/sa/tournaments/id', { method });
-    expect(network).toHaveBeenCalledWith(request, { cache: 'no-store' });
+  it.each([
+    ['POST', 'ocr'],
+    ['POST', 'tournaments/id/submissions'],
+    ['PATCH', 'tournaments/id/admin/settings'],
+    ['PATCH', 'tournaments/id/admin/submissions/sub'],
+    ['DELETE', 'tournaments/id'],
+  ])('does not intercept %s /api/sa/%s or consume its body', (method, path) => {
+    const form = new FormData();
+    form.set('image', new Blob(['image'], { type: 'image/webp' }), 'image.webp');
+    form.set('payload', JSON.stringify({ songId: 'song' }));
+    const request = new Request(`https://worker.test/api/sa/${path}`, {
+      method, body: method === 'POST' ? form : JSON.stringify({ isResultPublic: true }),
+    });
+    const respondWith = vi.fn();
+    listeners.fetch!({ request, respondWith } as never);
+    expect(respondWith).not.toHaveBeenCalled();
+    expect(request.bodyUsed).toBe(false);
+    expect(network).not.toHaveBeenCalled();
+    expect(match).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
   });
 
   it('does not turn API navigation/network errors into an app-shell response', async () => {
@@ -158,7 +177,8 @@ describe('existing SW behavior', () => {
   });
 
   it('leaves non-API writes outside the cache handler', async () => {
-    const { response } = await fetchEvent('https://app.test/upload', { method: 'POST' });
+    const { respondWith, response } = await fetchEvent('https://app.test/upload', { method: 'POST' });
+    expect(respondWith).not.toHaveBeenCalled();
     expect(response).toBeUndefined();
     expect(network).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();

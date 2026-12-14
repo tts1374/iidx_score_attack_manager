@@ -15,6 +15,8 @@ User/data/compatibility impact: new optional online client and URL entries; admi
 
 ## Execution and commits
 
+Review follow-up (start HEAD: 207d90255137ae4055a5cffaaa14895766318f32): move the Score Attack bypass after the GET and HTTP(S) guards in both SW sources. Add explicit respondWith assertions proving API POST/PATCH/DELETE requests pass through untouched while API GETs remain Network-Only with isolation headers. Scope is the two SW sources, their shared test and this artifact. Validate all packages with lint/test/build plus version synchronization, then make one local fix commit; no push or PR. Rollback is a revert of that additional commit, with no persistence changes.
+
 - [x] Verify clean baseline and rename initial branch.
 - [x] Confirm directly related API/route contracts.
 - [x] Commit 1: image/client foundations and unit tests, service wiring.
@@ -53,26 +55,26 @@ All pnpm commands below used the prefix `volta run --node 22.23.4`.
 | `pnpm --version` | 10.0.0 |
 | `pnpm run sync:versions:check` | Pass: versions synchronized |
 | `pnpm -r lint` | Pass: pwa, shared, db, public-catalog-api, web-app |
-| `pnpm -r test` | Pass: 984 tests / 50 files; package counts below |
+| `pnpm -r test` | Pass after review correction: 988 tests / 50 files; package counts below |
 | `pnpm -r build` | Pass: all five packages, Vite production build and web-app postbuild |
 | `pnpm --filter @iidx/web-app exec vitest run src/utils/image.test.ts src/services/score-attack-client.test.ts` | Pass: 30 tests |
 | `pnpm --filter @iidx/web-app exec vitest run src/utils/score-attack-route.test.ts src/App.song-master.test.tsx src/i18n/score-attack.test.ts` | Final pass: 36 tests |
 | `pnpm --filter @iidx/web-app lint` | Final pass |
-| `pnpm --filter @iidx/pwa test` | Final pass: 45 tests |
+| `pnpm --filter @iidx/pwa test` | Final pass after review correction: 49 tests |
 | `pnpm --filter @iidx/pwa lint` | Pass |
 | `git diff --check` / staged diff checks | Pass |
 | Scoped Python UTF-8/LF and baseline dictionary comparison | Pass; details below |
 
-Full test package counts: shared **163** (5 files), db **68** (6), public-catalog-api **318** (7), pwa **45** (2), web-app **390** (30). Build warnings: existing large Vite bundle warning; tests also emit the existing MUI anchor warning and Node SQLite experimental notice. None fail validation.
+Full test package counts after review correction: shared **163** (5 files), db **68** (6), public-catalog-api **318** (7), pwa **49** (2), web-app **390** (30). Build warnings: existing large Vite bundle warning; tests also emit the existing MUI anchor warning and Node SQLite experimental notice. None fail validation.
 
-During development, `pnpm --filter @iidx/web-app test -- src/utils/image.test.ts src/services/score-attack-client.test.ts` unexpectedly ran the whole suite because of argument forwarding: 363 passed / 5 failed. Fixed async rejection consistency and test Response reuse/assertions; subsequent focused and full suites pass. Strict TS checks initially identified test fixture unchecked indices; fixed. The first route run had 35 passed / 1 failed because its expected home URL ignored the configured BASE_URL; corrected to HOME_PATH, final 36 pass. Initial PWA run before adding dual-source coverage passed 23 tests; final 45 pass. These failures are resolved, not excluded.
+During development, `pnpm --filter @iidx/web-app test -- src/utils/image.test.ts src/services/score-attack-client.test.ts` unexpectedly ran the whole suite because of argument forwarding: 363 passed / 5 failed. Fixed async rejection consistency and test Response reuse/assertions; subsequent focused and full suites pass. Strict TS checks initially identified test fixture unchecked indices; fixed. The first route run had 35 passed / 1 failed because its expected home URL ignored the configured BASE_URL; corrected to HOME_PATH, final 36 pass. Initial PWA run before adding dual-source coverage passed 23 tests; the first delivery passed 45, and the review correction now passes 49. These failures are resolved, not excluded.
 
 ### Contract and negative-path evidence
 
 - Image tests cover landscape/portrait resize, exact edge, no upscale, null/wrong WebP MIME fallback, encoder/context/draw failures and bitmap close in finally. Browser canvas smoke: 2160x1080 PNG -> 1080x540 WebP (1644 bytes); simulated unsupported WebP MIME -> 100x50 JPEG (800 bytes). Older Safari hardware was not available; its MIME-fallback path was simulated and unit tested.
 - Client tests cover all nine endpoints, multipart `image`/`payload`/optional fields, exact headers/URLs, no-store reads, complete ranking/submission nullability, malformed JSON/shape, API/network/unavailable errors, 422/429 manual results, IMAGE_EXPIRED/FORBIDDEN details, cross-origin/credential/path rejection, and redirect refusal. No live backend write was made.
 - Routes cover root/subdirectory bases, encoded IDs, malformed/unrelated paths, initial admin/results, browser popstate/hash transitions, back navigation, remount, per-tournament credentials and blocked sessionStorage. Tokens are not logged. Both development and production browser smoke removed the fragment and stored credentials **before the first consent screen**. Production reload retained credentials, crossOriginIsolated=true and SW control; both placeholders displayed only existing back/title chrome and their localized status. Screenshots were captured and visually inspected; PR-11 screen implementation/approval remains outside this task.
-- The same 22 SW tests run against TypeScript and the registered public JS: same/cross-origin API roots/results/images/admin/tournament paths never access Cache API, API writes use no-store too, network errors do not fall back to shell, and normal assets/cache misses/navigation/import fallback/song-master/no-store/isolation/install/activate/version/skip-waiting still work.
+- The same 24 SW tests run against TypeScript and the registered public JS: same/cross-origin API GET roots/results/images/admin/tournament paths never access Cache API and use no-store with isolation headers. API POST/PATCH/DELETE requests never call respondWith, fetch or Cache API; native browser fetch retains their untouched bodies. GET network errors do not fall back to shell, and normal assets/cache misses/navigation/import fallback/song-master/no-store/isolation/install/activate/version/skip-waiting still work.
 - Production SW browser smoke deliberately seeded a stale API marker in the shell cache: fetch bypassed it and left it untouched; a fresh image request was not cached. Isolation headers, GET_SW_VERSION reply, registration.update(), reload and home return passed. An actual old-release-to-new-release upgrade and real offline browser session were not reproduced; lifecycle and offline paths are covered by handler tests.
 - Production `dist/sw.js` was byte-identical to the runtime public source; `dist/404.html` matched `index.html`. There is no existing SW bundler: Vite copies the public source, while pwa TypeScript is compiled separately. No generated output was manually changed.
 - Existing dictionary entries remain unchanged: ja 782 / en 784 / ko 782. New namespace is exactly 104 keys in each language; all named placeholders match, including all existing common keys. English already has the two plural variants `import.confirm.summary.update_existing_one` and `_other`; full-dictionary key differences are limited to these pre-existing keys, preserved per contract. No new player text contains prohibited implementation terms.
@@ -88,3 +90,11 @@ During development, `pnpm --filter @iidx/web-app test -- src/utils/image.test.ts
 - Both SW sources currently need matching changes; dual-source tests protect this PR. A bundler consolidation is a separate task, not included here.
 
 Retrospective: the runtime public SW copy was the only necessary scope expansion. Initial fixture/strict-typing/BASE_URL assertions were corrected before the final run. No additional workflow/skill changes are warranted within this implementation task.
+
+### Neon review correction
+
+Moved Score Attack GET handling below both the method and protocol guards in `packages/pwa/sw/service-worker.ts` and `packages/web-app/public/sw.js`, next to the song-master bypass. Non-GET requests retain the original native-fetch path; no SW response construction or body reading occurs. Both implementations are tested with real Request/FormData bodies for score reading and submission, plus JSON PATCH settings/review and DELETE requests. GET cases explicitly assert respondWith once, no-store fetch, isolation headers and zero Cache API reads/writes.
+
+Regression evidence: after adding the corrected expectations but before moving the guards, `volta run --node 22.23.4 pnpm --filter @iidx/pwa test` failed exactly the ten non-GET cases (five paths in each implementation), with 39 passing. After the fix, all 49 PWA tests passed. Re-ran `volta run --node 22.23.4 pnpm -r lint`, `volta run --node 22.23.4 pnpm -r test`, `volta run --node 22.23.4 pnpm -r build` and `volta run --node 22.23.4 pnpm run sync:versions:check`: all passed, with 988 tests total. The production SW source-copy check and scoped UTF-8 without BOM/LF checks also passed. Earlier browser smoke results above describe the first delivery; no additional Safari/device or browser run was performed for this guard-only correction.
+
+Review follow-up remains within four files, in one additional local commit; no push or PR creation. This review exposed an incorrect non-GET interception expectation in the initial tests, now replaced by assertions preserving the existing method boundary. No unrelated cleanup or workflow changes were added.

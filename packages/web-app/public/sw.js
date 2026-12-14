@@ -79,11 +79,6 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (shouldBypassScoreAttackApiCache(event.request.url)) {
-    event.respondWith(fetch(event.request, { cache: 'no-store' }).then((response) => withIsolationHeaders(response)));
-    return;
-  }
-
   if (event.request.method !== 'GET') {
     return;
   }
@@ -94,6 +89,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (event.request.mode !== 'navigate' && event.request.cache === 'no-store') {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }).then((response) => withIsolationHeaders(response)));
+    return;
+  }
+
+  if (shouldBypassScoreAttackApiCache(event.request.url)) {
     event.respondWith(fetch(event.request, { cache: 'no-store' }).then((response) => withIsolationHeaders(response)));
     return;
   }
