@@ -43,6 +43,11 @@ function shouldBypassSongMasterCache(urlText: string): boolean {
   );
 }
 
+export function shouldBypassScoreAttackApiCache(urlText: string): boolean {
+  const pathname = new URL(urlText).pathname;
+  return pathname === '/api/sa' || pathname.startsWith('/api/sa/');
+}
+
 function isCacheableRequestUrl(urlText: string): boolean {
   const protocol = new URL(urlText).protocol;
   return protocol === 'http:' || protocol === 'https:';
@@ -77,6 +82,11 @@ self.addEventListener('message', (event: ExtendableMessageEvent) => {
 });
 
 self.addEventListener('fetch', (event: FetchEvent) => {
+  if (shouldBypassScoreAttackApiCache(event.request.url)) {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }).then((response) => withIsolationHeaders(response)));
+    return;
+  }
+
   if (event.request.method !== 'GET') {
     return;
   }
