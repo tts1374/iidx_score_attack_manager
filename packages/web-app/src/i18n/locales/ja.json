@@ -1176,5 +1176,131 @@
       "初回利用・起動失敗・別タブ取込の注意と次の操作を分かりやすくしました",
       "読み上げ情報や狭い画面での表示を改善しました"
     ]
+  },
+  "score_attack": {
+    "player": {
+      "title": "プレイヤー設定",
+      "dj_name": "DJ NAME",
+      "dj_name_required": "DJ NAMEを入力してください。",
+      "play_env": "プレー環境",
+      "play_option": "プレーオプション",
+      "env_ac": "AC",
+      "env_inf": "INFINITAS",
+      "option_regular": "正規",
+      "option_unknown": "不明",
+      "save": "設定を保存",
+      "saved": "プレイヤー設定を保存しました。",
+      "local_notice": "この端末のブラウザーに保存します。"
+    },
+    "create": {
+      "online_enabled": "オンライン集計を使う",
+      "online_help": "提出されたスコアをオンラインで集計し、結果を発表できます。",
+      "divisions": "集計部門",
+      "division_sp": "SP",
+      "division_dp": "DP",
+      "rule": "集計方法",
+      "rule_ex_score": "EX SCORE",
+      "rule_miss_count": "MISS COUNT",
+      "notes": "ノーツ数",
+      "creating": "オンライン集計を準備中",
+      "created": "オンライン集計を開始しました。",
+      "admin_link": "主催者用リンク",
+      "admin_link_notice": "主催者用リンクは安全な場所に保管し、他の人に共有しないでください。"
+    },
+    "reading": {
+      "start": "画像から自動読取",
+      "preparing": "画像を準備中",
+      "reading": "スコアを読み取り中",
+      "verified": "読取内容を確認しました。",
+      "mismatch": "読取内容を確認し、必要に応じて修正してください。",
+      "failed": "読み取れませんでした。手入力で提出できます。",
+      "rate_limited": "自動読取が混み合っています。手入力するか、時間をおいて再試行してください。",
+      "manual": "手入力",
+      "retry": "もう一度読み取る",
+      "unlock": "読取内容を修正する",
+      "unlock_notice": "修正したスコアは主催者の確認対象になります。",
+      "locked": "読取内容を保持中",
+      "edited": "手修正済み"
+    },
+    "submission": {
+      "submit": "提出する",
+      "submitting": "提出中",
+      "submitted": "スコアを提出しました。",
+      "updated": "提出済みのスコアを更新しました。",
+      "replace_notice": "同じ譜面への再提出は、前の提出内容を置き換えます。",
+      "closed": "提出受付は終了しています。",
+      "image_required": "リザルト画像を選んでください。",
+      "approved": "確認済み",
+      "needs_review": "確認中",
+      "rejected": "集計対象外",
+      "review_notice": "確認中の提出は、主催者が承認すると結果に反映されます。"
+    },
+    "share": {
+      "with_image": "画像付きで共有",
+      "results": "結果を共有",
+      "copy_link": "結果リンクをコピー",
+      "copied": "結果リンクをコピーしました。",
+      "external_notice": "共有先に画像とスコアが送られます。",
+      "cancelled": "共有をキャンセルしました。",
+      "failed": "共有できませんでした。結果リンクをコピーして共有できます。"
+    },
+    "results": {
+      "title": "結果発表",
+      "loading": "結果を読み込み中",
+      "private": "結果はまだ発表されていません。",
+      "empty": "集計対象の提出はまだありません。",
+      "overall": "総合順位",
+      "by_song": "曲別順位",
+      "rank": "順位",
+      "participants": "参加者 {{count}} 人",
+      "participated_songs": "参加曲数",
+      "total_ex_score": "合計 EX SCORE",
+      "diff_from_above": "直上との差",
+      "max_diff": "理論値との差",
+      "aaa_diff": "AAAとの差",
+      "refresh": "結果を更新"
+    },
+    "admin": {
+      "title": "主催者管理",
+      "submissions": "提出一覧",
+      "filter_all": "すべて",
+      "filter_song": "曲で絞り込む",
+      "empty": "該当する提出はありません。",
+      "counts": "全 {{total}} 件・確認中 {{needsReview}} 件",
+      "evidence": "提出画像を確認",
+      "image_expired": "提出画像の保管期限が過ぎています。",
+      "approve": "承認する",
+      "reject": "集計対象外にする",
+      "review_note": "確認メモ",
+      "review_saved": "確認結果を保存しました。",
+      "result_public": "結果を公開する",
+      "accepting_submissions": "提出を受け付ける",
+      "settings_saved": "受付・公開設定を保存しました。",
+      "public_notice": "公開すると、結果リンクを知っている人が順位とDJ NAMEを閲覧できます。"
+    },
+    "storage": {
+      "retention": "提出画像は60日間保管され、その後削除されます。",
+      "image_access": "提出画像は主催者の確認に使います。結果には公開されません。"
+    },
+    "route": {
+      "preparing": "この機能は準備中です。"
+    },
+    "error": {
+      "unavailable": "オンライン集計は現在利用できません。",
+      "network": "接続できませんでした。通信状態を確認して再試行してください。",
+      "invalid_response": "データを読み込めませんでした。時間をおいて再試行してください。",
+      "bad_request": "入力内容を確認してください。",
+      "validation": "{{field}}を確認してください。",
+      "unauthorized": "主催者用リンクから開き直してください。",
+      "forbidden": "この操作を行う権限がありません。",
+      "admin_token_required": "主催者用リンクから開き直してください。ブラウザーの一時保存を許可する必要があります。",
+      "not_found": "スコアタが見つかりませんでした。",
+      "image_too_large": "画像が大きすぎます。別の画像を選んでください。",
+      "image_type": "この画像形式は使えません。別の画像を選んでください。",
+      "rate_limited": "操作が混み合っています。時間をおいて再試行してください。",
+      "internal": "処理できませんでした。時間をおいて再試行してください。",
+      "encode_failed": "画像を準備できませんでした。別の画像を選んでください。",
+      "submit_failed": "提出できませんでした。通信状態を確認して再試行してください。"
+    }
   }
 }

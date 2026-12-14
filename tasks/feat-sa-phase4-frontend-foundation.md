@@ -9,7 +9,7 @@ Branch: feat/sa-phase4-frontend-foundation
 
 Add WebP encoding with JPEG fallback, the typed Score Attack client, admin/results route foundations with immediate fragment-token removal, aligned ja/en/ko vocabulary, and Network-Only Score Attack API handling in the SW.
 
-Affected packages: packages/web-app (utils, services, App route cases, dictionaries/tests), packages/pwa (SW/tests). No shared, DB or API changes. Existing five page layouts, Web Locks, persistence, app shell and isolation headers remain unchanged. New route displays are temporary placeholders, not PR-11 screens.
+Affected packages: packages/web-app (utils, services, App route cases, dictionaries/tests, runtime public/sw.js), packages/pwa (SW/tests). No shared, DB or API changes. Existing five page layouts, Web Locks, persistence, app shell and isolation headers remain unchanged. New route displays are temporary placeholders, not PR-11 screens. Inspection found no SW bundling step: public/sw.js is the separately maintained, actually registered source, so the same minimal bypass must be applied there and both implementations tested.
 
 User/data/compatibility impact: new optional online client and URL entries; admin tokens stay in sessionStorage and leave the URL immediately. No stored database or payload migration. PWA impact is limited to bypassing caches for /api/sa and descendants, including cross-origin requests. Existing startup/import paths require regression coverage.
 
@@ -18,7 +18,7 @@ User/data/compatibility impact: new optional online client and URL entries; admi
 - [x] Verify clean baseline and rename initial branch.
 - [x] Confirm directly related API/route contracts.
 - [x] Commit 1: image/client foundations and unit tests, service wiring.
-- [ ] Commit 2: route/token helpers, App placeholders, translations and tests.
+- [x] Commit 2: route/token helpers, App placeholders, translations and tests.
 - [ ] Commit 3: SW bypass with fetch-handler regression tests and final verification record.
 
 ## Validation

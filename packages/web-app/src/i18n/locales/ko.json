@@ -1176,5 +1176,131 @@
       "첫 사용·시작 실패·다른 탭에서 가져올 때의 주의 사항과 다음 작업을 명확히 했습니다",
       "접근성 정보와 좁은 화면에서의 표시를 개선했습니다"
     ]
+  },
+  "score_attack": {
+    "player": {
+      "title": "플레이어 설정",
+      "dj_name": "DJ NAME",
+      "dj_name_required": "DJ NAME을 입력해 주세요.",
+      "play_env": "플레이 환경",
+      "play_option": "플레이 옵션",
+      "env_ac": "AC",
+      "env_inf": "INFINITAS",
+      "option_regular": "정배치",
+      "option_unknown": "알 수 없음",
+      "save": "설정 저장",
+      "saved": "플레이어 설정을 저장했습니다.",
+      "local_notice": "이 기기의 브라우저에 저장합니다."
+    },
+    "create": {
+      "online_enabled": "온라인 집계 사용",
+      "online_help": "제출된 점수를 온라인으로 집계하고 결과를 발표할 수 있습니다.",
+      "divisions": "집계 부문",
+      "division_sp": "SP",
+      "division_dp": "DP",
+      "rule": "집계 방식",
+      "rule_ex_score": "EX SCORE",
+      "rule_miss_count": "MISS COUNT",
+      "notes": "노트 수",
+      "creating": "온라인 집계 준비 중",
+      "created": "온라인 집계를 시작했습니다.",
+      "admin_link": "주최자 링크",
+      "admin_link_notice": "주최자 링크를 안전한 곳에 보관하고 다른 사람에게 공유하지 마세요."
+    },
+    "reading": {
+      "start": "이미지에서 자동 읽기",
+      "preparing": "이미지 준비 중",
+      "reading": "점수 읽는 중",
+      "verified": "읽은 내용을 확인했습니다.",
+      "mismatch": "읽은 내용을 확인하고 필요한 경우 수정해 주세요.",
+      "failed": "이미지를 읽지 못했습니다. 직접 입력하여 제출할 수 있습니다.",
+      "rate_limited": "자동 읽기 요청이 많습니다. 직접 입력하거나 잠시 후 다시 시도해 주세요.",
+      "manual": "직접 입력",
+      "retry": "다시 읽기",
+      "unlock": "읽은 내용 수정",
+      "unlock_notice": "수정한 점수는 주최자의 확인 대상이 됩니다.",
+      "locked": "읽은 내용 잠김",
+      "edited": "직접 수정됨"
+    },
+    "submission": {
+      "submit": "제출하기",
+      "submitting": "제출 중",
+      "submitted": "점수를 제출했습니다.",
+      "updated": "제출한 점수를 갱신했습니다.",
+      "replace_notice": "같은 채보에 다시 제출하면 이전 제출 내용을 대체합니다.",
+      "closed": "제출 접수가 종료되었습니다.",
+      "image_required": "리절트 이미지를 선택해 주세요.",
+      "approved": "확인 완료",
+      "needs_review": "확인 중",
+      "rejected": "집계 제외",
+      "review_notice": "확인 중인 제출은 주최자가 승인하면 결과에 반영됩니다."
+    },
+    "share": {
+      "with_image": "이미지와 함께 공유",
+      "results": "결과 공유",
+      "copy_link": "결과 링크 복사",
+      "copied": "결과 링크를 복사했습니다.",
+      "external_notice": "공유 대상에 이미지와 점수가 전송됩니다.",
+      "cancelled": "공유를 취소했습니다.",
+      "failed": "공유하지 못했습니다. 결과 링크를 복사하여 공유할 수 있습니다."
+    },
+    "results": {
+      "title": "결과 발표",
+      "loading": "결과 불러오는 중",
+      "private": "결과가 아직 발표되지 않았습니다.",
+      "empty": "집계 대상 제출이 아직 없습니다.",
+      "overall": "종합 순위",
+      "by_song": "곡별 순위",
+      "rank": "순위",
+      "participants": "참가자 {{count}}명",
+      "participated_songs": "참가 곡 수",
+      "total_ex_score": "합계 EX SCORE",
+      "diff_from_above": "바로 위와의 차이",
+      "max_diff": "이론치와의 차이",
+      "aaa_diff": "AAA와의 차이",
+      "refresh": "결과 새로고침"
+    },
+    "admin": {
+      "title": "주최자 관리",
+      "submissions": "제출 목록",
+      "filter_all": "전체",
+      "filter_song": "곡으로 필터링",
+      "empty": "해당하는 제출이 없습니다.",
+      "counts": "전체 {{total}}건 · 확인 중 {{needsReview}}건",
+      "evidence": "제출 이미지 확인",
+      "image_expired": "제출 이미지의 보관 기한이 지났습니다.",
+      "approve": "승인하기",
+      "reject": "집계에서 제외하기",
+      "review_note": "확인 메모",
+      "review_saved": "확인 결과를 저장했습니다.",
+      "result_public": "결과 공개",
+      "accepting_submissions": "제출 접수",
+      "settings_saved": "접수 및 공개 설정을 저장했습니다.",
+      "public_notice": "공개하면 결과 링크를 아는 사람이 순위와 DJ NAME을 볼 수 있습니다."
+    },
+    "storage": {
+      "retention": "제출 이미지는 60일간 보관한 후 삭제됩니다.",
+      "image_access": "제출 이미지는 주최자의 확인에 사용되며 결과에 공개되지 않습니다."
+    },
+    "route": {
+      "preparing": "이 기능은 준비 중입니다."
+    },
+    "error": {
+      "unavailable": "현재 온라인 집계를 이용할 수 없습니다.",
+      "network": "연결하지 못했습니다. 통신 상태를 확인하고 다시 시도해 주세요.",
+      "invalid_response": "데이터를 읽지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      "bad_request": "입력 내용을 확인해 주세요.",
+      "validation": "{{field}} 항목을 확인해 주세요.",
+      "unauthorized": "주최자 링크로 다시 열어 주세요.",
+      "forbidden": "이 작업을 수행할 권한이 없습니다.",
+      "admin_token_required": "주최자 링크로 다시 열어 주세요. 브라우저의 임시 저장을 허용해야 합니다.",
+      "not_found": "스코어 어택을 찾지 못했습니다.",
+      "image_too_large": "이미지가 너무 큽니다. 다른 이미지를 선택해 주세요.",
+      "image_type": "이 이미지 형식은 사용할 수 없습니다. 다른 이미지를 선택해 주세요.",
+      "rate_limited": "요청이 많습니다. 잠시 후 다시 시도해 주세요.",
+      "internal": "처리하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      "encode_failed": "이미지를 준비하지 못했습니다. 다른 이미지를 선택해 주세요.",
+      "submit_failed": "제출하지 못했습니다. 통신 상태를 확인하고 다시 시도해 주세요."
+    }
   }
 }
