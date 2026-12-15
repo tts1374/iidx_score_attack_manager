@@ -5,10 +5,11 @@ import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { resolve, join, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as waitMs } from 'node:timers/promises';
 
 const runFile = promisify(execFile);
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite';
-export const DEFAULT_OCR_TIMEOUT_MS = 8000;
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_OCR_TIMEOUT_MS = 12000;
 export const DEFAULT_MAX_LONG_EDGE_PX = 1080;
 export const DEFAULT_WEBP_QUALITY = 82;
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -27,7 +28,9 @@ CRITICAL DISAMBIGUATION RULES:
 3. IGNORE RIVAL LIST & RIVAL TOP:
    - Completely ignore the RIVAL ranking list, RIVAL TOP score, ARENA scores, and NEXT RANK / TARGET DIFF numbers.
 4. JUDGE BREAKDOWN:
-   - Read the 5 judgement rows in order: PGREAT (JUST GREAT / FLASHING GREAT), GREAT, GOOD, BAD, POOR.
+   - Both first and second rows are printed GREAT, not PGREAT. Row 1 (top GREAT, cyan/rainbow/white flashing) is pgreat; Row 2 (second GREAT, yellow/orange) is great. When all 5 rows are visible, NEVER set pgreat to null and shift the top GREAT into great.
+   - Align each number horizontally with its row: Row 1 top GREAT -> pgreat, Row 2 second GREAT -> great, Row 3 GOOD -> good, Row 4 BAD -> bad, Row 5 POOR -> poor. NEVER copy the POOR number into BAD; BAD=0 with POOR=1 or 2 is common.
+   - F-COMBO or COMBO BREAK 0 can coexist with POOR > 0 and MISS COUNT > 0 due to empty POOR. NEVER assume missCount=0 or poor=0 from these labels; read the printed numbers. Distinguish digital 8 (middle horizontal bar) from 0 (empty middle).
    - Read exact integers. Do NOT compute or adjust numbers to force a sum; report literally what is printed on screen.
 5. PLAY OPTION DETECTION (OPTIONAL):
    - If visible on the result screen, detect the player's chart arrangement option: "正規" (OFF/regular), "MIRROR", "RANDOM", "R-RANDOM", "S-RANDOM", or "FLIP" (DP). If not clearly visible, return "UNKNOWN".
@@ -35,6 +38,8 @@ CRITICAL DISAMBIGUATION RULES:
    - If a number is obscured by glare, blur, crop, or displays "--" / "-", return null for that field rather than guessing.`;
 export const OCR_USER_PROMPT = `Extract the current play's EX SCORE, MISS COUNT, and JUDGE breakdown (PGREAT, GREAT, GOOD, BAD, POOR) from this beatmania IIDX result image.
 Follow all disambiguation rules strictly (1P/2P side, cyan/current side only, ignore RIVAL list and BEST).
+Map top GREAT to pgreat and second GREAT to great, keeping strict row alignment for BAD vs POOR.
+Never assume zero MISS COUNT or POOR from F-COMBO / COMBO BREAK 0; empty POOR can be positive, so read printed digits carefully (8 vs 0).
 Return JSON matching the schema.`;
 
 export const OCR_RESPONSE_SCHEMA = {
@@ -174,33 +179,44 @@ export function buildGeminiRequest({ bytes, mimeType }) {
   };
 }
 
-export async function callGemini(image, { apiKey, model = DEFAULT_GEMINI_MODEL, timeoutMs = DEFAULT_OCR_TIMEOUT_MS, fetchImpl = globalThis.fetch, now = () => performance.now() } = {}) {
+export async function callGemini(image, { apiKey, model = DEFAULT_GEMINI_MODEL, timeoutMs = DEFAULT_OCR_TIMEOUT_MS, retry503 = 1, fetchImpl = globalThis.fetch, now = () => performance.now(), wait = waitMs } = {}) {
   if (!usableKey(apiKey)) throw new Error('A real GEMINI_API_KEY is required');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) throw new Error('Invalid timeout');
+  if (!isNonnegativeInteger(retry503) || retry503 > 5) throw new Error('Invalid numeric retry-503 option (0..5)');
   const body = JSON.stringify(buildGeminiRequest(image));
   const started = now();
-  const signal = AbortSignal.timeout(timeoutMs);
-  const finish = (result) => ({ ...result, responseTimeMs: Math.max(0, now() - started) });
-  try {
-    const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, body, signal,
-    });
-    if (response.status === 429 || response.status === 503) return finish({ ocrStatus: 'rate_limited', verified: false, error: `HTTP ${response.status}` });
-    if (!response.ok) return finish({ ocrStatus: 'failed', verified: false, error: `HTTP ${response.status}` });
-    let actual;
+  let attempts = 0;
+  const finish = (result) => ({ ...result, attempts, responseTimeMs: Math.max(0, now() - started) });
+  for (;;) {
+    const signal = AbortSignal.timeout(timeoutMs);
     try {
-      const envelope = await response.json();
-      const parts = envelope?.candidates?.[0]?.content?.parts;
-      actual = validateOcrResponse(JSON.parse(parts?.filter((part) => !part.thought).map((part) => part.text ?? '').join('')));
+      attempts++;
+      const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, body, signal,
+      });
+      if (response.status === 503 && attempts <= retry503) {
+        // Discard the untrusted body and release the connection before retrying.
+        if (response.body) await response.body.cancel().catch(() => {});
+        await wait(Math.min(500 * 2 ** (attempts - 1), 8000));
+        continue;
+      }
+      if (response.status === 429 || response.status === 503) return finish({ ocrStatus: 'rate_limited', verified: false, error: `HTTP ${response.status}` });
+      if (!response.ok) return finish({ ocrStatus: 'failed', verified: false, error: `HTTP ${response.status}` });
+      let actual;
+      try {
+        const envelope = await response.json();
+        const parts = envelope?.candidates?.[0]?.content?.parts;
+        actual = validateOcrResponse(JSON.parse(parts?.filter((part) => !part.thought).map((part) => part.text ?? '').join('')));
+      } catch (error) {
+        if (signal.aborted || error?.name === 'TimeoutError' || error?.name === 'AbortError') throw error;
+        return finish({ ocrStatus: 'failed', verified: false, error: 'Invalid OCR JSON or response fields' });
+      }
+      const verification = verifyOcrNumbers(actual);
+      return finish({ ocrStatus: verification.verified ? 'verified' : 'mismatch', actual, ...verification });
     } catch (error) {
-      if (signal.aborted || error?.name === 'TimeoutError' || error?.name === 'AbortError') throw error;
-      return finish({ ocrStatus: 'failed', verified: false, error: 'Invalid OCR JSON or response fields' });
+      const timedOut = signal.aborted || error?.name === 'TimeoutError' || error?.name === 'AbortError';
+      return finish({ ocrStatus: timedOut ? 'rate_limited' : 'failed', verified: false, error: timedOut ? 'OCR timeout' : 'OCR request failed' });
     }
-    const verification = verifyOcrNumbers(actual);
-    return finish({ ocrStatus: verification.verified ? 'verified' : 'mismatch', actual, ...verification });
-  } catch (error) {
-    const timedOut = signal.aborted || error?.name === 'TimeoutError' || error?.name === 'AbortError';
-    return finish({ ocrStatus: timedOut ? 'rate_limited' : 'failed', verified: false, error: timedOut ? 'OCR timeout' : 'OCR request failed' });
   }
 }
 
@@ -284,8 +300,10 @@ export function benchmarkExitCode(report, strict = false) {
 export const HELP = `Usage: node scripts/verify-ocr-samples.mjs [options]
   --dir <path>           Sample directory (default: tmp/ocr-samples)
   --expected <path>      Expected JSON (default: <dir>/expected.json)
-  --model <name>         Gemini model (default: gemini-2.5-flash-lite)
-  --timeout-ms <n>       Request timeout (default: 8000); no retries
+  --model <name>         Gemini model (default: gemini-3.5-flash-lite)
+  --timeout-ms <n>       Per-attempt request timeout (default: 12000)
+  --retry-503 <0..5>     Retry only HTTP 503 (default: 1); 0 disables retries
+  --delay-ms <n>         Wait between samples, integer >=0 (default: 0)
   --max-edge <n>         Maximum long edge (default: 1080), never upscale
   --quality <1..100>     WebP quality (default: 82)
   --no-compress         Send original PNG/JPEG/WebP for debugging
@@ -306,7 +324,9 @@ A top-level array is also accepted. exScore and missCount are required integers
 >=0 or null; other expected fields are optional. Null values compare strictly.
 Use relative image names inside --dir. Backend order: ffmpeg, Python/Pillow,
 ImageMagick (local tools only). Auto orientation is applied by each converter.
-Latency includes the API request and response parse, excluding image conversion.
+503 retries use 500ms exponential backoff, capped at 8000ms; 429/4xx, timeouts
+and other errors are never retried. Latency includes all attempts, response parse
+and retry backoff, excluding image conversion and inter-sample delay.
 p50 is the median; p95 uses nearest rank. API errors count as unmatched samples.
 Exit: 0 on completion without execution errors/false verifications; --strict
 also enforces targets. Invalid arguments, expected data or missing images fail.
@@ -316,8 +336,8 @@ credentials on the command line. Reports contain no raw provider/error bodies.
 
 export function parseArgs(args) {
   const options = { dir: 'tmp/ocr-samples', model: DEFAULT_GEMINI_MODEL, timeoutMs: DEFAULT_OCR_TIMEOUT_MS,
-    maxLongEdge: DEFAULT_MAX_LONG_EDGE_PX, quality: DEFAULT_WEBP_QUALITY };
-  const values = { '--dir': 'dir', '--expected': 'expected', '--model': 'model', '--timeout-ms': 'timeoutMs', '--max-edge': 'maxLongEdge', '--quality': 'quality', '--env-file': 'envFile', '--out-json': 'outJson', '--out-md': 'outMd' };
+    maxLongEdge: DEFAULT_MAX_LONG_EDGE_PX, quality: DEFAULT_WEBP_QUALITY, retry503: 1, delayMs: 0 };
+  const values = { '--dir': 'dir', '--expected': 'expected', '--model': 'model', '--timeout-ms': 'timeoutMs', '--max-edge': 'maxLongEdge', '--quality': 'quality', '--retry-503': 'retry503', '--delay-ms': 'delayMs', '--env-file': 'envFile', '--out-json': 'outJson', '--out-md': 'outMd' };
   const flags = { '--help': 'help', '--dry-run': 'dryRun', '--strict': 'strict', '--no-compress': 'noCompress', '--force': 'force' };
   const seen = new Set();
   for (let i = 0; i < args.length; i++) {
@@ -329,10 +349,11 @@ export function parseArgs(args) {
     else if (own(values, arg)) {
       const value = args[++i];
       if (!value || value.startsWith('--')) throw new Error('CLI option requires a value');
-      options[values[arg]] = ['timeoutMs', 'maxLongEdge', 'quality'].includes(values[arg]) ? Number(value) : value;
+      options[values[arg]] = ['timeoutMs', 'maxLongEdge', 'quality', 'retry503', 'delayMs'].includes(values[arg]) ? Number(value) : value;
     } else throw new Error('Unknown CLI option; see --help');
   }
   for (const key of ['timeoutMs', 'maxLongEdge', 'quality']) if (!Number.isInteger(options[key]) || options[key] < 1 || options[key] > (key === 'quality' ? 100 : 2147483647)) throw new Error('Invalid numeric CLI option');
+  if (!isNonnegativeInteger(options.retry503) || options.retry503 > 5 || !isNonnegativeInteger(options.delayMs) || options.delayMs > 2147483647) throw new Error('Invalid numeric CLI option');
   if (options.initTemplate === true) options.initTemplate = options.dir;
   if (!options.model.trim() || (options.force && !options.initTemplate)) throw new Error('Invalid CLI option combination');
   if (options.initTemplate && (options.dryRun || options.outJson || options.outMd || options.expected || options.noCompress || options.strict || options.envFile)) throw new Error('Template creation cannot be combined with benchmark options');
@@ -346,7 +367,9 @@ export async function initTemplate(dir, force = false) {
   catch { throw new Error('Cannot write template; existing expected.json requires --force'); }
 }
 
-export async function runBenchmark(options, { fetchImpl = globalThis.fetch } = {}) {
+export async function runBenchmark(options, { fetchImpl = globalThis.fetch, wait = waitMs } = {}) {
+  const { retry503 = 1, delayMs = 0 } = options;
+  if (!isNonnegativeInteger(retry503) || retry503 > 5 || !isNonnegativeInteger(delayMs) || delayMs > 2147483647) throw new Error('Invalid numeric batch option');
   const dir = resolve(options.dir ?? 'tmp/ocr-samples');
   let text;
   try { text = await readFile(options.expected ?? join(dir, 'expected.json'), 'utf8'); } catch { throw new Error('Expected JSON is missing or unreadable'); }
@@ -368,7 +391,8 @@ export async function runBenchmark(options, { fetchImpl = globalThis.fetch } = {
   const apiKey = options.dryRun ? undefined : await loadApiKey(options);
   const results = [];
   for (const { sample, image } of prepared) {
-    const result = options.dryRun ? { ocrStatus: 'dry_run' } : await callGemini(image, { ...options, apiKey, fetchImpl });
+    if (!options.dryRun && results.length > 0 && delayMs > 0) await wait(delayMs);
+    const result = options.dryRun ? { ocrStatus: 'dry_run' } : await callGemini(image, { ...options, apiKey, fetchImpl, wait });
     results.push({ ...sample, byteLength: image.byteLength, exceeds2MB: image.exceeds2MB, backend: image.backend, ...result });
   }
   // Defense in depth: scrub even user-supplied sample metadata and model names.

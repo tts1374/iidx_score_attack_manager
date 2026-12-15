@@ -65,11 +65,17 @@ const response = (value, status = 200) => new Response(JSON.stringify({ candidat
 const options = (fetchImpl) => ({ apiKey: secret, fetchImpl });
 
 test('exported constants, schema and disambiguation contract', () => {
-  assert.equal(DEFAULT_GEMINI_MODEL, 'gemini-2.5-flash-lite');
-  assert.equal(DEFAULT_OCR_TIMEOUT_MS, 8000);
+  assert.equal(DEFAULT_GEMINI_MODEL, 'gemini-3.5-flash-lite');
+  assert.equal(DEFAULT_OCR_TIMEOUT_MS, 12000);
   assert.equal(DEFAULT_MAX_LONG_EDGE_PX, 1080);
   assert.equal(DEFAULT_WEBP_QUALITY, 82);
   for (const text of ['1P / 2P LAYOUT MIRRORING', 'CURRENT SCORE vs BEST SCORE', 'IGNORE RIVAL LIST & RIVAL TOP', 'JUDGE BREAKDOWN', 'PLAY OPTION DETECTION', 'UNREADABLE / MISSING VALUES']) assert.ok(OCR_SYSTEM_INSTRUCTION.includes(text));
+  assert.equal((OCR_SYSTEM_INSTRUCTION.match(/^\d\. /gm) ?? []).length, 6);
+  for (const text of ['Both first and second rows are printed GREAT, not PGREAT', 'NEVER set pgreat to null',
+    'Row 1 top GREAT -> pgreat', 'Row 2 second GREAT -> great', 'Row 3 GOOD -> good', 'Row 4 BAD -> bad', 'Row 5 POOR -> poor',
+    'NEVER copy the POOR number into BAD', 'BAD=0 with POOR=1 or 2', 'F-COMBO or COMBO BREAK 0', 'empty POOR',
+    'NEVER assume missCount=0 or poor=0', '8 (middle horizontal bar)', '0 (empty middle)']) assert.ok(OCR_SYSTEM_INSTRUCTION.includes(text));
+  for (const text of ['top GREAT to pgreat', 'second GREAT to great', 'strict row alignment for BAD vs POOR', 'Never assume zero MISS COUNT or POOR from F-COMBO']) assert.ok(OCR_USER_PROMPT.includes(text));
   assert.equal(OCR_RESPONSE_SCHEMA.type, 'OBJECT');
   assert.equal(OCR_RESPONSE_SCHEMA.required.includes('good'), false);
   assert.equal(OCR_RESPONSE_SCHEMA.properties.exScore.description, 'Current play EX SCORE (cyan/current side)');
@@ -143,7 +149,7 @@ test('Gemini 200 client sends key only in header and validates exact request', a
   let calls = 0;
   const result = await callGemini(image, { ...options(async (url, init) => {
     calls++;
-    assert.ok(url.endsWith('/gemini-2.5-flash-lite:generateContent'));
+    assert.ok(url.endsWith('/gemini-3.5-flash-lite:generateContent'));
     assert.equal(url.includes(secret), false); assert.equal(url.includes('?'), false);
     assert.equal(init.headers['x-goog-api-key'], secret); assert.ok(init.signal instanceof AbortSignal);
     assert.deepEqual(JSON.parse(init.body), buildGeminiRequest(image));
@@ -157,10 +163,10 @@ test('Gemini 200 client sends key only in header and validates exact request', a
   assert.equal(createReport([{ ...sample, ...wrong }]).summary.falseVerifiedCount, 1);
 });
 
-test('429, 503, HTTP errors and timeout have no retries or secret leakage', async () => {
+test('429, HTTP errors and timeout never retry; 503 retries can be disabled safely', async () => {
   for (const status of [429, 503, 400, 500]) {
     let calls = 0;
-    const result = await callGemini(image, options(async () => { calls++; return new Response(secret, { status }); }));
+    const result = await callGemini(image, { ...options(async () => { calls++; return new Response(secret, { status }); }), retry503: 0 });
     assert.equal(calls, 1); assert.equal(result.ocrStatus, [429, 503].includes(status) ? 'rate_limited' : 'failed');
     assert.equal(JSON.stringify(result).includes(secret), false);
   }
@@ -179,6 +185,55 @@ test('429, 503, HTTP errors and timeout have no retries or secret leakage', asyn
     });
   }), timeoutMs: 10 });
   assert.equal(calls, 1); assert.equal(result.ocrStatus, 'rate_limited');
+});
+
+test('503 retries once by default with new signal, header-only key, and cumulative latency', async () => {
+  let calls = 0; let elapsed = 0;
+  const waits = []; const signals = []; const unavailable = new Response(secret, { status: 503 });
+  const result = await callGemini(image, { ...options(async (url, init) => {
+    calls++; elapsed += 100; signals.push(init.signal);
+    assert.equal(url.includes(secret), false); assert.equal(init.headers['x-goog-api-key'], secret);
+    return calls === 1 ? unavailable : response(actual);
+  }), wait: async (ms) => { waits.push(ms); elapsed += ms; }, now: () => elapsed });
+  assert.equal(calls, 2); assert.equal(result.attempts, 2); assert.deepEqual(waits, [500]);
+  assert.equal(new Set(signals).size, 2); assert.equal(unavailable.bodyUsed, true);
+  assert.equal(result.ocrStatus, 'verified'); assert.equal(result.responseTimeMs, 700);
+  assert.equal(JSON.stringify(result).includes(secret), false);
+});
+
+test('503 retry budget is bounded, including zero and max, and never leaks response bodies', async () => {
+  for (const retry503 of [0, 1, 2, 5]) {
+    let calls = 0; const waits = [];
+    const result = await callGemini(image, { ...options(async () => { calls++; return new Response(secret, { status: 503 }); }),
+      retry503, wait: async (ms) => { waits.push(ms); } });
+    assert.equal(calls, retry503 + 1); assert.equal(result.attempts, calls);
+    assert.deepEqual(waits, [500, 1000, 2000, 4000, 8000].slice(0, retry503));
+    assert.equal(result.ocrStatus, 'rate_limited'); assert.equal(result.error, 'HTTP 503');
+    assert.equal(JSON.stringify(result).includes(secret), false);
+  }
+  for (const retry503 of [-1, 0.5, 6, Infinity, '1', null]) await assert.rejects(callGemini(image, { apiKey: secret, retry503 }), /Invalid numeric/);
+});
+
+test('503 followed by 429, 404, 500, timeout, transport error or malformed JSON stops immediately', async () => {
+  for (const next of [429, 404, 500, 'timeout', 'transport', 'malformed']) {
+    let calls = 0; const waits = [];
+    const result = await callGemini(image, { ...options(async () => {
+      calls++;
+      if (calls === 1) return new Response(secret, { status: 503 });
+      if (typeof next === 'number') return new Response(secret, { status: next });
+      if (next === 'malformed') return new Response(secret);
+      const error = new Error(secret); error.name = next === 'timeout' ? 'TimeoutError' : 'Error'; throw error;
+    }), retry503: 5, wait: async (ms) => { waits.push(ms); } });
+    assert.equal(calls, 2); assert.deepEqual(waits, [500]);
+    assert.equal(result.ocrStatus, next === 429 || next === 'timeout' ? 'rate_limited' : 'failed');
+    assert.equal(JSON.stringify(result).includes(secret), false);
+  }
+  for (const status of [429, 400, 404, 500]) {
+    let calls = 0;
+    await callGemini(image, { ...options(async () => { calls++; return new Response(secret, { status }); }), retry503: 5,
+      wait: async () => assert.fail('Non-503 must never back off') });
+    assert.equal(calls, 1);
+  }
 });
 
 test('broken provider JSON, malformed envelopes, enums and missing fields fail safely', async () => {
@@ -254,11 +309,41 @@ test('CLI option validation, template overwrite protection and help without key/
   for (const args of [['--unknown'], ['--quality', '101'], ['--quality', '0'], ['--timeout-ms', '-1'], ['--max-edge', '1.1'], ['--dir'], ['--dry-run', '--dry-run'], ['--force'], ['--init-template', '--dry-run']]) assert.throws(() => parseArgs(args));
   assert.equal(parseArgs(['--no-compress', '--strict']).noCompress, true);
   assert.equal(parseArgs(['--init-template', '--dir', dir]).initTemplate, dir);
+  assert.equal(parseArgs([]).retry503, 1); assert.equal(parseArgs([]).delayMs, 0);
+  assert.equal(parseArgs([]).model, 'gemini-3.5-flash-lite'); assert.equal(parseArgs([]).timeoutMs, 12000);
+  assert.equal(parseArgs(['--retry-503', '0']).retry503, 0); assert.equal(parseArgs(['--retry-503', '5']).retry503, 5);
+  assert.equal(parseArgs(['--delay-ms', '0']).delayMs, 0); assert.equal(parseArgs(['--delay-ms', '6000']).delayMs, 6000);
+  for (const args of [['--retry-503'], ['--retry-503', '-1'], ['--retry-503', '1.5'], ['--retry-503', '6'], ['--retry-503', 'NaN'],
+    ['--delay-ms'], ['--delay-ms', '-1'], ['--delay-ms', '1.5'], ['--delay-ms', '2147483648'], ['--delay-ms', 'Infinity']]) assert.throws(() => parseArgs(args));
   await initTemplate(dir);
   await assert.rejects(initTemplate(dir), /--force/); await initTemplate(dir, true);
   assert.equal(parseExpected(await readFile(join(dir, 'expected.json'), 'utf8')).length, 1);
   const help = await execute(process.execPath, [cli, '--help']);
-  assert.ok(help.stdout.includes('--dry-run')); assert.ok(help.stdout.includes('Expected format'));
+  for (const text of ['--dry-run', 'Expected format', 'gemini-3.5-flash-lite', '12000', '--retry-503', '--delay-ms']) assert.ok(help.stdout.includes(text));
+}));
+
+test('batch pacing waits only between samples, propagates retries and skips waits in dry runs', async () => temporary(async (dir) => {
+  await writeFile(join(dir, 'result.png'), image.bytes); await writeFile(join(dir, 'second.png'), image.bytes);
+  await writeFile(join(dir, 'expected.json'), JSON.stringify([sample, { ...sample, file: 'second.png' }]), 'utf8');
+  const opts = { dir, noCompress: true, env: { GEMINI_API_KEY: secret }, delayMs: 6000 };
+  const events = []; let calls = 0;
+  const report = await runBenchmark(opts, { fetchImpl: async () => {
+    calls++; events.push(`fetch:${calls}`); return calls === 1 ? new Response(secret, { status: 503 }) : response(actual);
+  }, wait: async (ms) => { events.push(`wait:${ms}`); } });
+  assert.deepEqual(events, ['fetch:1', 'wait:500', 'fetch:2', 'wait:6000', 'fetch:3']);
+  assert.deepEqual(report.results.map((row) => row.attempts), [2, 1]);
+  assert.equal(report.summary.executionErrorCount, 0); assert.equal(JSON.stringify(report).includes(secret), false);
+  const waits = [];
+  const withoutRetries = await runBenchmark({ ...opts, retry503: 0 }, {
+    fetchImpl: async () => new Response(secret, { status: 503 }), wait: async (ms) => { waits.push(ms); },
+  });
+  assert.deepEqual(waits, [6000]); assert.equal(withoutRetries.summary.executionErrorCount, 2);
+  await runBenchmark({ ...opts, delayMs: 0 }, { fetchImpl: async () => response(actual), wait: async () => assert.fail('Zero delay must not wait') });
+  const dry = await runBenchmark({ ...opts, dryRun: true }, {
+    fetchImpl: async () => assert.fail('Dry run must not fetch'), wait: async () => assert.fail('Dry run must not wait'),
+  });
+  assert.equal(dry.results.length, 2);
+  for (const settings of [{ retry503: -1 }, { retry503: 6 }, { delayMs: -1 }, { delayMs: 0.5 }]) await assert.rejects(runBenchmark({ ...opts, ...settings }), /Invalid numeric batch option/);
 }));
 
 test('CLI init-template -> image -> dry-run -> reports, no credentials and temp cleanup', async () => {
