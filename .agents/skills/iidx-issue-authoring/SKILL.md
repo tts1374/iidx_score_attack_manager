@@ -12,7 +12,7 @@ description: IIDX Score Attack Managerの観測した課題・確定した仕様
 - 観測した不具合、現在必要なユーザー価値、確定した判断を根拠にする。直接関連するコード・仕様だけから確認を始める。
 - 親Issueは背景・依存・全体の境界を確認し、今回取り込む項目を明示する。将来要件や親の未採用項目を追加しない。
 - 複数方式が受け入れ条件を満たす場合は外部挙動と制約だけを固定し、内部構造や新しい抽象化を指定しない。
-- 主要判断が未確定なら、確定部分と未決定部分を分ける。人間判断が必要な場合だけAGENTS.mdの`WAITING_FOR_HUMAN_DECISION`形式を使い、独立して進められる本文は先に用意する。
+- 主要判断が未確定なら確定部分と分け、[人間判断の原則](../../../AGENTS.md#authority-and-human-gates)に従う。独立して進められる本文は先に用意する。
 
 ## 本文を作る
 
@@ -21,10 +21,10 @@ description: IIDX Score Attack Managerの観測した課題・確定した仕様
 - Objective: 達成する価値または観測した不具合。
 - Scope / Non-scope: 成果物と、現実的な誤実装を防ぐ範囲境界。
 - Acceptance criteria: 観測・検証できる完了条件。
-- Required tests / Manual validation: 今回の正常系・境界/異常系・回帰と、必要な画面・実機確認。QUALITY.mdを重複列挙しない。
+- Required tests / Manual validation: 今回の正常系・境界/異常系・回帰と、必要な画面・実機確認。[QUALITY.md](../../../QUALITY.md#behavior-and-boundaries)を重複列挙しない。
 - Deliverable: 実装、調査、仕様確定など、今回返す成果物。
 
-高リスク領域ではWORKFLOW.mdのPlan条件とQUALITY.mdの該当確認を反映する。Issue作成だけで実行計画ファイルや実装を開始しない。
+高リスク領域では[計画条件](../../../WORKFLOW.md#planning)と[該当検証](../../../QUALITY.md#high-risk-checks)を反映する。Issue作成だけで実行計画や実装を開始しない。
 
 ## 検証と引き渡し
 

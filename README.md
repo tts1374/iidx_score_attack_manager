@@ -48,12 +48,8 @@ await window.__IIDX_DEBUG__?.clearHomeFilterSamples?.();
   曲マスタ未取得状態では seed はエラーになります。
 
 ## i18n 運用ルール
-- 新規の表示文言は必ず i18n キーを追加し、UI 直書きを禁止する
-- i18n キーは不変とし、文言修正時は辞書 (`ja/en/ko`) のみ更新する
-- 文字列連結で文を組み立てず、辞書で完結させる
-- プレースホルダは named 形式 (`{{days}}`) を必須とする
-- `ja` を SSOT とし、`en/ko` は初回 AI 翻訳後に辞書で調整する
-- 用語揺れ防止は `packages/web-app/src/i18n/glossary.ts` を使い、AI 翻訳後に手動で照合する
+
+運用原則は [AGENTS.md の i18n](AGENTS.md#i18n)、変更時の確認は [QUALITY.md](QUALITY.md#ui-and-i18n-checks) を参照してください。
 
 ## 曲マスタ配布のローカルモック
 ```bash
