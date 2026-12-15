@@ -1178,6 +1178,29 @@
     ]
   },
   "score_attack": {
+    "draft": {
+      "title": "スコアを確認",
+      "check_badge": "内容確認が必要",
+      "manual_notice": "画像を見ながらスコアを入力してください。",
+      "save": "この内容で保存",
+      "unlock": "手動で修正する（要確認へ切替）",
+      "miss_required": "この曲はMISS COUNTで集計します。MISS COUNTも入力してください。",
+      "score_bounds": "{{field}}は0〜{{max}}の整数で入力してください。",
+      "reference": "読取参考値：EX SCORE {{exScore}} / MISS COUNT {{missCount}}",
+      "local_notice": "この端末に未提出で保存します。オンライン集計への提出は大会詳細から行います。",
+      "load_failed": "保存内容を読み込めませんでした。画像を選び直すか、画面を開き直してください。",
+      "save_failed": "保存できませんでした。空き容量を確認し、画像を選び直して再試行してください。"
+    },
+    "batch": {
+      "submit_pending": "提出する（未提出 {{count}}曲）",
+      "resubmit": "もう一度提出する",
+      "summary": "未提出 {{pending}}曲・自動承認 {{approved}}曲・確認待ち {{needsReview}}曲・除外 {{rejected}}曲",
+      "draft_required": "「{{title}}」の画像登録画面でDJ NAMEとスコアを確認して保存してください。",
+      "partial_failed": "{{count}}曲を提出できませんでした。成功した曲は保存済みです。通信状態を確認して再試行してください。",
+      "completed": "{{count}}曲を提出しました。自動承認 {{approved}}曲・確認待ち {{needsReview}}曲。",
+      "view_results": "結果発表を見る",
+      "result_line": "結果ページ: {{url}}"
+    },
     "player": {
       "dj_name_limit": "DJ NAMEは12文字以内で入力してください。",
       "default_play_env": "デフォルトプレー環境",

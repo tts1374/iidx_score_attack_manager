@@ -1180,6 +1180,29 @@
     ]
   },
   "score_attack": {
+    "draft": {
+      "title": "Check your score",
+      "check_badge": "Check required",
+      "manual_notice": "Enter the scores shown in your image.",
+      "save": "Save these scores",
+      "unlock": "Edit manually (requires review)",
+      "miss_required": "This song is ranked by MISS COUNT. Enter MISS COUNT as well.",
+      "score_bounds": "Enter a whole number from 0 to {{max}} for {{field}}.",
+      "reference": "Read reference: EX SCORE {{exScore}} / MISS COUNT {{missCount}}",
+      "local_notice": "Saved on this device without submitting. Submit to online results from the tournament details.",
+      "load_failed": "Could not load saved scores. Choose the image again or reopen this screen.",
+      "save_failed": "Could not save. Check free space, choose the image again and retry."
+    },
+    "batch": {
+      "submit_pending": "Submit ({{count}} songs pending)",
+      "resubmit": "Submit again",
+      "summary": "Pending {{pending}} · Automatically approved {{approved}} · Awaiting review {{needsReview}} · Excluded {{rejected}}",
+      "draft_required": "Open the image screen for “{{title}}”, check your DJ NAME and scores, then save.",
+      "partial_failed": "Could not submit {{count}} songs. Successful submissions were saved. Check your connection and retry.",
+      "completed": "Submitted {{count}} songs. Automatically approved: {{approved}}. Awaiting review: {{needsReview}}.",
+      "view_results": "View results",
+      "result_line": "Results: {{url}}"
+    },
     "player": {
       "dj_name_limit": "Enter a DJ NAME of 12 characters or fewer.",
       "default_play_env": "Default play environment",

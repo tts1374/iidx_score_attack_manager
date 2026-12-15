@@ -7,7 +7,8 @@ import { Box, Typography } from '@mui/material';
 import { ChartCard } from '../components/ChartCard';
 import { ContextHelp } from '../components/ContextHelp';
 import { useAppServices } from '../services/context';
-import { reencodeImageToJpeg, toSafeArrayBuffer } from '../utils/image';
+import { reencodeImageToJpeg, reencodeImageToWebp, toSafeArrayBuffer } from '../utils/image';
+import { ScoreDraftForm, type SelectedScoreImage } from '../components/ScoreDraftForm';
 
 interface SubmitEvidencePageProps {
   detail: TournamentDetailItem;
@@ -68,6 +69,9 @@ export function SubmitEvidencePage(props: SubmitEvidencePageProps): JSX.Element 
   const [submitted, setSubmitted] = React.useState(initialFlags.submitted);
   const [errorReasonKey, setErrorReasonKey] = React.useState<SubmitEvidenceErrorKey | null>(null);
   const [showCameraAction, setShowCameraAction] = React.useState(false);
+  const online = props.detail.remoteTournamentId != null;
+  const [onlineImage, setOnlineImage] = React.useState<SelectedScoreImage | null | undefined>(undefined);
+  const onlineSaveReason = React.useRef<'saved' | 'replaced'>('saved');
   const cameraInputRef = React.useRef<HTMLInputElement | null>(null);
   const pickerInputRef = React.useRef<HTMLInputElement | null>(null);
   const previewUrlRef = React.useRef<string | null>(null);
@@ -102,6 +106,7 @@ export function SubmitEvidencePage(props: SubmitEvidencePageProps): JSX.Element 
     setSubmitState(SubmitState.IDLE);
     setLocalSaved(initialFlags.localSaved);
     setSubmitted(initialFlags.submitted);
+    setOnlineImage(undefined);
     manualSelectionRef.current = false;
 
     let cancelled = false;
@@ -174,11 +179,16 @@ export function SubmitEvidencePage(props: SubmitEvidencePageProps): JSX.Element 
       manualSelectionRef.current = true;
       setSubmitState(SubmitState.PROCESSING);
       setErrorReasonKey(null);
+      if (online) setOnlineImage(null);
 
       try {
-        const encoded = await reencodeImageToJpeg(file);
+        const [encoded, upload] = await Promise.all([
+          reencodeImageToJpeg(file),
+          online ? reencodeImageToWebp(file) : Promise.resolve(null),
+        ]);
         const hash = sha256Hex(encoded.bytes);
         const relativePath = await appDb.getEvidenceRelativePath(props.detail.tournamentUuid, props.chart.chartId);
+        if (online) await opfs.deleteFile(`${relativePath}.submission`);
         await opfs.writeFileAtomic(relativePath, encoded.bytes, {
           validate: async (bytes) => {
             const blob = new Blob([toSafeArrayBuffer(bytes)], { type: 'image/jpeg' });
@@ -205,13 +215,19 @@ export function SubmitEvidencePage(props: SubmitEvidencePageProps): JSX.Element 
         setPreviewFromBlob(encoded.blob);
         setSubmitState(SubmitState.IDLE);
 
-        await Promise.resolve(props.onSaved(saveReason));
+        if (upload) {
+          if (!savedRecord) throw new Error('Saved evidence is missing');
+          onlineSaveReason.current = saveReason;
+          setOnlineImage({ encoded: upload, evidenceSha256: hash, evidenceUpdateSeq: savedRecord.updateSeq });
+        } else {
+          await Promise.resolve(props.onSaved(saveReason));
+        }
       } catch (error) {
         setSubmitState(SubmitState.ERROR);
         setErrorReasonKey(resolveFailureReasonKey(error));
       }
     },
-    [appDb, localSaved, opfs, props, setPreviewFromBlob, submitState],
+    [appDb, localSaved, online, opfs, props, setPreviewFromBlob, submitState],
   );
 
   const onSelectFile = React.useCallback(
@@ -323,6 +339,17 @@ export function SubmitEvidencePage(props: SubmitEvidencePageProps): JSX.Element 
             <img src={previewImage.url} alt={t('submit_evidence.images.preview_alt')} className="submitPreviewImage" />
           </div>
         </section>
+      ) : null}
+
+      {online ? (
+        <ScoreDraftForm
+          key={`${props.detail.tournamentUuid}:${props.chart.chartId}`}
+          detail={props.detail}
+          chart={props.chart}
+          selection={onlineImage}
+          busy={isProcessing}
+          onSaved={() => props.onSaved(onlineImage ? onlineSaveReason.current : 'saved')}
+        />
       ) : null}
 
       {submitState === SubmitState.ERROR && errorReasonKey ? (
