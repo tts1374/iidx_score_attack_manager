@@ -16,6 +16,11 @@ afterEach(() => {
 
 function createProps(overrides: Partial<SettingsPageProps> = {}): SettingsPageProps {
   return {
+    playerSettingsDb: {
+      getPlayerProfile: vi.fn(async () => ({ djName: 'TEST', defaultPlayEnv: 'AC' as const })),
+      setPlayerProfile: vi.fn(async () => undefined),
+      getOrCreateBrowserId: vi.fn(async () => '11111111-1111-4111-8111-111111111111'),
+    },
     appInfo: {
       appVersion: '1.0.0-test',
       buildTime: '2026-02-19T00:00:00Z',
@@ -117,6 +122,44 @@ async function openResetFinal(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('SettingsPage', () => {
+  it('loads and saves the player profile while retaining existing cards and keeping browser identity collapsed', async () => {
+    const user = userEvent.setup();
+    const props = createProps();
+    render(<SettingsPage {...props} />);
+    const card = within(screen.getByTestId('settings-player-card'));
+    await waitFor(() => expect((card.getByLabelText(i18n.t('score_attack.player.dj_name')) as HTMLInputElement).value).toBe('TEST'));
+    expect(card.getByText('11111111-1111-4111-8111-111111111111').closest('.MuiCollapse-root')?.getAttribute('style')).toContain('min-height: 0px');
+    expect(card.getByRole('button', { name: i18n.t('common.detail') }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByText(i18n.t('settings.language.title'))).toBeTruthy();
+    await user.clear(card.getByLabelText(i18n.t('score_attack.player.dj_name')));
+    await user.type(card.getByLabelText(i18n.t('score_attack.player.dj_name')), 'NEW');
+    await user.click(card.getByRole('combobox'));
+    await user.click(screen.getByRole('option', { name: i18n.t('score_attack.player.env_inf') }));
+    await user.click(card.getByRole('button', { name: i18n.t('score_attack.player.save') }));
+    await waitFor(() => expect(props.playerSettingsDb.setPlayerProfile).toHaveBeenCalledWith({ djName: 'NEW', defaultPlayEnv: 'INF' }));
+    expect(await card.findByText(i18n.t('score_attack.player.saved'))).toBeTruthy();
+    await user.click(card.getByRole('button', { name: i18n.t('common.detail') }));
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    await user.click(card.getByRole('button', { name: i18n.t('common.copy') }));
+    expect(writeText).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111');
+    expect(await card.findByText(i18n.t('settings.logs.copied'))).toBeTruthy();
+    writeText.mockRejectedValue(new Error('denied'));
+    await user.click(card.getByRole('button', { name: i18n.t('common.copy') }));
+    expect(await card.findByText(i18n.t('settings.logs.copy_failed'))).toBeTruthy();
+  });
+
+  it('reports profile save failures and limits DJ NAME to 12 characters', async () => {
+    const user = userEvent.setup();
+    const props = createProps();
+    vi.mocked(props.playerSettingsDb.setPlayerProfile).mockRejectedValue(new Error('disk full'));
+    render(<SettingsPage {...props} />);
+    const input = await screen.findByLabelText(i18n.t('score_attack.player.dj_name'));
+    await waitFor(() => expect((input as HTMLInputElement).disabled).toBe(false));
+    await user.clear(input); await user.type(input, '1234567890123');
+    expect((input as HTMLInputElement).value).toBe('123456789012');
+    await user.click(screen.getByRole('button', { name: i18n.t('score_attack.player.save') }));
+    expect(await screen.findByText(i18n.t('score_attack.player.save_failed'))).toBeTruthy();
+  });
   it.each([
     [{ webLocksStatus: 'not_acquired' }, 'web_locks_failed', 'restart'],
     [{ webLocksStatus: 'unsupported' }, 'web_locks_failed', 'restart'],

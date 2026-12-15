@@ -3,8 +3,8 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import type { ChartSummary, SongSummary } from '@iidx/db';
-import { PAYLOAD_VERSION, buildTournamentDefHash, normalizeHashtag, normalizeSearchText } from '@iidx/shared';
-import { Autocomplete, Box, CircularProgress, Snackbar, TextField, Typography } from '@mui/material';
+import { PAYLOAD_VERSION, buildTournamentDefHash, calculateMaxScore, calculateAaaThreshold, normalizeHashtag, normalizeSearchText } from '@iidx/shared';
+import { Alert, Autocomplete, Box, CircularProgress, FormControlLabel, MenuItem, Snackbar, Switch, TextField, Typography } from '@mui/material';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -34,6 +34,7 @@ import {
 } from './create-tournament-draft';
 
 interface CreateTournamentPageProps {
+  scoreAttackAvailable?: boolean;
   draft: CreateTournamentDraft;
   todayDate: string;
   saving: boolean;
@@ -234,6 +235,11 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
   const { t, i18n } = useTranslation();
   const { appDb } = useAppServices();
   const draft = props.draft;
+  React.useEffect(() => {
+    if (!props.scoreAttackAvailable && draft.onlineEnabled) {
+      props.onDraftChange((current) => ({ ...current, onlineEnabled: false }));
+    }
+  }, [props.scoreAttackAvailable, draft.onlineEnabled, props.onDraftChange]);
   const rows = draft.rows;
   const [currentStep, setCurrentStep] = React.useState<CreateWizardStep>(0);
   const [showChartValidationErrors, setShowChartValidationErrors] = React.useState(false);
@@ -477,6 +483,10 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
       </nav>
       {currentStep === 0 ? (
         <section className="createSection">
+          <FormControlLabel label={t('score_attack.create.online_enabled')}
+            control={<Switch checked={draft.onlineEnabled === true} disabled={!props.scoreAttackAvailable || props.saving}
+              onChange={(_, checked) => props.onDraftChange((current) => ({ ...current, onlineEnabled: checked }))} />} />
+          {!props.scoreAttackAvailable ? <Alert severity="info">{t('score_attack.create.unavailable_local')}</Alert> : null}
           <h2 className="createSectionTitle">
             {t('create_tournament.step.basic_title')}
           </h2>
@@ -603,6 +613,16 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
 
               <p className="hintText periodSummaryText">{periodText}</p>
             </div>
+            {draft.onlineEnabled ? <>
+              <TextField size="small" fullWidth label={t('score_attack.create.organizer_name')} value={draft.organizerName ?? ''}
+                inputProps={{ maxLength: 50 }} error={Boolean(validation.organizerNameError)}
+                helperText={validation.organizerNameError ? t(validation.organizerNameError) : undefined}
+                onChange={(event) => props.onDraftChange((current) => ({ ...current, organizerName: event.target.value }))} />
+              <TextField size="small" fullWidth multiline minRows={2} label={t('score_attack.create.rule_summary')} value={draft.ruleSummary ?? ''}
+                inputProps={{ maxLength: 500 }} error={Boolean(validation.ruleSummaryError)}
+                helperText={validation.ruleSummaryError ? t(validation.ruleSummaryError) : undefined}
+                onChange={(event) => props.onDraftChange((current) => ({ ...current, ruleSummary: event.target.value }))} />
+            </> : null}
           </div>
         </section>
       ) : null}
@@ -648,6 +668,7 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
               ).length;
               const rowSongMissing = showChartValidationErrors && row.selectedSong === null;
               const rowDifficultyMissing = showChartValidationErrors && row.selectedSong !== null && row.selectedChartId === null;
+              const selectedChart = resolveSelectedChartOption(row);
 
               return (
                 <article
@@ -850,6 +871,17 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
                     ) : null}
                   </div>
 
+                  {draft.onlineEnabled ? <>
+                    <TextField size="small" select fullWidth label={t('score_attack.create.rule')} value={row.ruleType ?? 'ex_score'}
+                      onChange={(event) => updateRow(row.key, (current) => ({ ...current, ruleType: event.target.value as 'ex_score' | 'miss_count' }))}>
+                      <MenuItem value="ex_score">{t('score_attack.create.rule_ex_score')}</MenuItem>
+                      <MenuItem value="miss_count">{t('score_attack.create.rule_miss_count')}</MenuItem>
+                    </TextField>
+                    {selectedChart ? <Typography variant="caption">
+                      {selectedChart.notes != null ? t('score_attack.create.notes_summary', { notes: selectedChart.notes,
+                        max: calculateMaxScore(selectedChart.notes), aaa: calculateAaaThreshold(selectedChart.notes) }) : t('score_attack.create.notes_unknown')}
+                    </Typography> : null}
+                  </> : null}
                   {row.selectedChartId !== null && validation.duplicateChartIds.has(row.selectedChartId) ? (
                     <p className="errorText createInlineError">{t('create_tournament.validation.chart_duplicate_on_page')}</p>
                   ) : null}
@@ -893,7 +925,22 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
                   <dt>{t('create_tournament.field.period.label_plain')}</dt>
                   <dd>{periodText}</dd>
                 </div>
+                {draft.onlineEnabled ? <>
+                  <div className="createConfirmInfoItem">
+                    <dt>{t('score_attack.create.online_enabled')}</dt>
+                    <dd>{t('common.enabled')}</dd>
+                  </div>
+                  {draft.organizerName?.trim() ? <div className="createConfirmInfoItem">
+                    <dt>{t('score_attack.create.organizer_name')}</dt>
+                    <dd>{draft.organizerName.trim()}</dd>
+                  </div> : null}
+                  {draft.ruleSummary?.trim() ? <div className="createConfirmInfoItem">
+                    <dt>{t('score_attack.create.rule_summary')}</dt>
+                    <dd style={{ whiteSpace: 'pre-wrap' }}>{draft.ruleSummary.trim()}</dd>
+                  </div> : null}
+                </> : null}
               </dl>
+              {draft.onlineEnabled ? <Alert severity="warning">{t('score_attack.create.admin_once_notice')}</Alert> : null}
             </article>
           </section>
 
@@ -926,6 +973,11 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Elem
                       <strong>{t('create_tournament.confirm.chart_title', { index: index + 1 })}</strong>
                     </div>
                     <p className="createConfirmChartSong">{row.selectedSong?.title ?? t('common.not_available')}</p>
+                    {draft.onlineEnabled ? <Typography variant="caption">
+                      {t(row.ruleType === 'miss_count' ? 'score_attack.create.rule_miss_count' : 'score_attack.create.rule_ex_score')}
+                      {' · '}{selectedChart?.notes != null ? t('score_attack.create.notes_summary', { notes: selectedChart.notes,
+                        max: calculateMaxScore(selectedChart.notes), aaa: calculateAaaThreshold(selectedChart.notes) }) : t('score_attack.create.notes_unknown')}
+                    </Typography> : null}
                     <p className="createConfirmChartMeta" style={difficultyTextColor ? { color: difficultyTextColor } : undefined}>
                       {playInfoText}
                     </p>

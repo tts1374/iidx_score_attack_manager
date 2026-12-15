@@ -1181,6 +1181,11 @@
   },
   "score_attack": {
     "player": {
+      "dj_name_limit": "Enter a DJ NAME of 12 characters or fewer.",
+      "default_play_env": "Default play environment",
+      "env_unset": "Not set",
+      "browser_id": "Browser identifier",
+      "save_failed": "Could not load or save player settings. Reopen Settings and try again.",
       "title": "Player settings",
       "dj_name": "DJ NAME",
       "dj_name_required": "Enter your DJ NAME.",
@@ -1195,6 +1200,18 @@
       "local_notice": "Saved in this browser on this device."
     },
     "create": {
+      "unavailable_local": "Online score collection is unavailable. You can still create a tournament on this device.",
+      "organizer_name": "Organizer name (optional)",
+      "rule_summary": "Rules (optional)",
+      "organizer_name_limit": "Enter an organizer name of 50 characters or fewer.",
+      "rule_summary_limit": "Enter rules of 500 characters or fewer.",
+      "notes_summary": "Total notes {{notes}} · MAX {{max}} · AAA threshold {{aaa}}",
+      "notes_unknown": "The note count for this chart is not registered.",
+      "admin_once_notice": "The organizer key and link are shown only once at creation and cannot be reissued. Save them somewhere safe before closing.",
+      "admin_token": "Organizer key",
+      "results_link": "Results link",
+      "copy_value": "Copy {{label}}",
+      "failed": "Could not create the online tournament. Check your connection and input, then try again.",
       "online_enabled": "Use online results",
       "online_help": "Collect submitted scores online and publish the results.",
       "divisions": "Ranking divisions",

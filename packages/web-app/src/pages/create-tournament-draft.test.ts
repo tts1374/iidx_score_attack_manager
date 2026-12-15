@@ -84,6 +84,31 @@ function buildValidDraft(): CreateTournamentDraft {
 }
 
 describe('create tournament draft helpers', () => {
+  it('restores online fields, safe rules and positive integer notes without enabling old drafts', () => {
+    const draft = buildValidDraft();
+    expect(restoreCreateTournamentDraft(draft)).toMatchObject({ onlineEnabled: false, organizerName: '', ruleSummary: '' });
+    const restored = restoreCreateTournamentDraft({ ...draft, onlineEnabled: true, organizerName: 'Host', ruleSummary: 'Rules',
+      rows: draft.rows.map((row) => ({ ...row, ruleType: 'miss_count', chartOptions: row.chartOptions.map((chart) => ({ ...chart, notes: 1234 })) })),
+    });
+    expect(restored).toMatchObject({ onlineEnabled: true, organizerName: 'Host', ruleSummary: 'Rules' });
+    expect(restored?.rows[0]).toMatchObject({ ruleType: 'miss_count', chartOptions: [{ notes: 1234 }] });
+    for (const notes of [0, -1, 1.5, '1234', null]) {
+      const malformed = restoreCreateTournamentDraft({ ...draft, rows: [{ ...draft.rows[0], ruleType: 'unknown',
+        chartOptions: [{ ...draft.rows[0]!.chartOptions[0], notes }] }] });
+      expect(malformed?.rows[0]).toMatchObject({ ruleType: 'ex_score', chartOptions: [{ notes: null }] });
+    }
+  });
+
+  it('checks optional organizer and rules limits only for online drafts', () => {
+    const draft = { ...buildValidDraft(), organizerName: 'x'.repeat(51), ruleSummary: 'x'.repeat(501) };
+    const local = resolveCreateTournamentValidation(draft, '2026-02-01');
+    expect(local.canProceed).toBe(true);
+    expect(local).not.toHaveProperty('organizerNameError');
+    expect(buildCreateTournamentInput(draft, [1001, 1002])).toEqual(buildCreateTournamentInput(buildValidDraft(), [1001, 1002]));
+    expect(resolveCreateTournamentValidation({ ...draft, onlineEnabled: true }, '2026-02-01')).toMatchObject({ canProceed: false,
+      organizerNameError: 'score_attack.create.organizer_name_limit', ruleSummaryError: 'score_attack.create.rule_summary_limit' });
+    expect(resolveCreateTournamentValidation({ ...draft, onlineEnabled: true, organizerName: 'x'.repeat(50), ruleSummary: 'x'.repeat(500) }, '2026-02-01').canProceed).toBe(true);
+  });
   it('creates initial draft with one row', () => {
     const draft = createInitialTournamentDraft('2026-02-18');
     expect(draft.tournamentUuid).toMatch(/^[0-9a-f-]{36}$/i);

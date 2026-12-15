@@ -10,6 +10,8 @@ export interface PlayerProfile {
 export type TournamentPublicationStatus = 'unpublished' | 'publishing' | 'published' | 'retryable';
 
 export interface TournamentListItem {
+  remoteTournamentId?: string | null;
+  adminToken?: string | null;
   tournamentUuid: string;
   sourceTournamentUuid: string | null;
   tournamentName: string;
@@ -37,6 +39,9 @@ export interface TournamentDetailItem extends TournamentListItem {
 export type TournamentChartResolveIssue = 'MASTER_MISSING' | 'CHART_NOT_FOUND';
 
 export interface TournamentDetailChart {
+  remoteSongId?: string | null;
+  ruleType?: 'ex_score' | 'miss_count';
+  notes?: number | null;
   chartId: number;
   title: string;
   playStyle: string;
@@ -50,6 +55,14 @@ export interface TournamentDetailChart {
 }
 
 export interface CreateTournamentInput {
+  remoteTournamentId?: string | null;
+  adminToken?: string | null;
+  chartMetas?: Array<{
+    chartId: number;
+    remoteSongId?: string | null;
+    ruleType?: 'ex_score' | 'miss_count';
+    notes?: number | null;
+  }>;
   tournamentUuid?: string;
   tournamentName: string;
   owner: string;
