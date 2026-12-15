@@ -1183,7 +1183,7 @@
       "check_badge": "内容確認が必要",
       "manual_notice": "画像を見ながらスコアを入力してください。",
       "save": "この内容で保存",
-      "unlock": "手動で修正する（要確認へ切替）",
+      "verified_notice": "読取結果が違う場合はそのまま提出し、主催者へ連絡してください。主催者が管理画面で数値を修正して承認できます。",
       "miss_required": "この曲はMISS COUNTで集計します。MISS COUNTも入力してください。",
       "score_bounds": "{{field}}は0〜{{max}}の整数で入力してください。",
       "reference": "読取参考値：EX SCORE {{exScore}} / MISS COUNT {{missCount}}",

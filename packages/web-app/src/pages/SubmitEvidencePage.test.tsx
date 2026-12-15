@@ -182,36 +182,51 @@ describe('SubmitEvidencePage', () => {
       mocks.scoreAttackClient.requestOcr.mockResolvedValue(verified);
     });
 
-    it('locks verified scores, preserves the exact upload bytes and keeps metadata edits verified', async () => {
+    it('keeps verified scores read-only with organizer guidance and preserves the exact upload bytes through metadata edits', async () => {
       const { onSaved } = onlinePage();
       await readSelected();
       expect(mocks.reencodeWebp).toHaveBeenCalledTimes(1);
       expect(mocks.scoreAttackClient.requestOcr).toHaveBeenCalledWith('browser-id', expect.objectContaining({ songId: 'song-100', notes: 100 }));
       expect(screen.getByTestId('score-draft-status').className).toContain('colorSuccess');
       const score = screen.getByRole('textbox', { name: 'EX SCORE' }) as HTMLInputElement;
+      const miss = screen.getByRole('textbox', { name: 'MISS COUNT' }) as HTMLInputElement;
       expect(score.readOnly).toBe(true);
+      expect(miss.readOnly).toBe(true);
       expect(score.value).toBe('180');
+      expect(miss.value).toBe('3');
+      expect(screen.queryByRole('button', { name: /手動で修正/ })).toBeNull();
+      expect(screen.getByText('読取結果が違う場合はそのまま提出し、主催者へ連絡してください。主催者が管理画面で数値を修正して承認できます。')).toBeTruthy();
+      await userEvent.type(score, '9');
+      await userEvent.type(miss, '9');
+      fireEvent.change(score, { target: { value: '179' } });
+      fireEvent.change(miss, { target: { value: '2' } });
+      expect(score.value).toBe('180');
+      expect(miss.value).toBe('3');
+      fireEvent.change(screen.getByRole('textbox', { name: /DJ NAME/ }), { target: { value: 'OTHER' } });
       const selects = screen.getAllByRole('combobox');
       await userEvent.click(selects[0]!);
       await userEvent.click(screen.getByRole('option', { name: 'INFINITAS' }));
       await userEvent.click(selects[1]!);
       await userEvent.click(screen.getByRole('option', { name: 'MIRROR' }));
       expect(score.readOnly).toBe(true);
+      expect(miss.readOnly).toBe(true);
       expect(onSaved).not.toHaveBeenCalled();
       await userEvent.click(screen.getByRole('button', { name: 'この内容で保存' }));
       await waitFor(() => expect(onSaved).toHaveBeenCalledWith('saved'));
       const saved = (await loadSaved())!;
       expect(saved.bytes).toEqual(uploadBytes);
       expect(saved.draft.imageSha256).toBe(sha256Hex(uploadBytes));
-      expect(saved.draft.payload).toMatchObject({ ocrToken: 'signed-reading', isManualEdited: false, playEnv: 'INF', playOption: 'MIRROR' });
+      expect(saved.draft.payload).toMatchObject({ djName: 'OTHER', exScore: 180, missCount: 3, ocrToken: 'signed-reading', isManualEdited: false, playEnv: 'INF', playOption: 'MIRROR' });
       expect(saved.draft.submissionStatus).toBeNull();
       expect(mocks.scoreAttackClient.submitScore).not.toHaveBeenCalled();
     });
 
-    it('marks only score corrections manual and suppresses the signed reading after unlock', async () => {
+    it('opens manual correction after a rate-limited reread and saves without the signed reading', async () => {
       onlinePage();
       await readSelected();
-      await userEvent.click(screen.getByRole('button', { name: '手動で修正する（要確認へ切替）' }));
+      mocks.scoreAttackClient.requestOcr.mockResolvedValueOnce({ ocrStatus: 'rate_limited', verified: false, fallbackToManual: true });
+      await userEvent.click(screen.getByRole('button', { name: 'もう一度読み取る' }));
+      await screen.findByText('自動読取が混み合っています。手入力するか、時間をおいて再試行してください。');
       const score = screen.getByRole('textbox', { name: 'EX SCORE' }) as HTMLInputElement;
       expect(score.readOnly).toBe(false);
       fireEvent.change(score, { target: { value: '179' } });
@@ -220,11 +235,7 @@ describe('SubmitEvidencePage', () => {
       await waitFor(async () => expect((await loadSaved())?.draft.payload.isManualEdited).toBe(true));
       expect((await loadSaved())!.draft.payload.ocrToken).toBeUndefined();
       expect((await loadSaved())!.draft.payload.ocrExScore).toBe(180);
-      mocks.scoreAttackClient.requestOcr.mockResolvedValueOnce({ ocrStatus: 'rate_limited', verified: false, fallbackToManual: true });
-      await userEvent.click(screen.getByRole('button', { name: 'もう一度読み取る' }));
-      await screen.findByText('自動読取が混み合っています。手入力するか、時間をおいて再試行してください。');
-      await userEvent.click(screen.getByRole('button', { name: 'この内容で保存' }));
-      await waitFor(async () => expect((await loadSaved())?.draft.payload.ocrStatus).toBe('rate_limited'));
+      expect((await loadSaved())!.draft.payload.ocrStatus).toBe('rate_limited');
       expect((await loadSaved())!.draft.payload.isManualEdited).toBe(true);
       expect((await loadSaved())!.draft.payload.ocrToken).toBeUndefined();
     });
@@ -236,8 +247,14 @@ describe('SubmitEvidencePage', () => {
       onlinePage();
       await readSelected();
       expect((screen.getByRole('textbox', { name: 'EX SCORE' }) as HTMLInputElement).readOnly).toBe(false);
+      expect((screen.getByRole('textbox', { name: 'MISS COUNT' }) as HTMLInputElement).readOnly).toBe(false);
       expect(screen.getByTestId('score-draft-status').className).toContain('colorWarning');
       if (status === 'mismatch') expect(screen.getByText('読取参考値：EX SCORE 180 / MISS COUNT 3')).toBeTruthy();
+      fireEvent.change(screen.getByRole('textbox', { name: 'EX SCORE' }), { target: { value: '179' } });
+      fireEvent.change(screen.getByRole('textbox', { name: 'MISS COUNT' }), { target: { value: '2' } });
+      await userEvent.click(screen.getByRole('button', { name: 'この内容で保存' }));
+      await waitFor(async () => expect((await loadSaved())?.draft.payload.isManualEdited).toBe(true));
+      expect((await loadSaved())!.draft.payload.ocrToken).toBeUndefined();
       await userEvent.click(screen.getByRole('button', { name: 'もう一度読み取る' }));
       await waitFor(() => expect(screen.getByTestId('score-draft-status').getAttribute('data-verified')).toBe('true'));
       expect(mocks.scoreAttackClient.requestOcr.mock.calls[1]![1].image).toBe(mocks.scoreAttackClient.requestOcr.mock.calls[0]![1].image);
@@ -263,11 +280,13 @@ describe('SubmitEvidencePage', () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'MISS COUNT' }), { target: { value: '0' } });
       await userEvent.click(save);
       await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect((await loadSaved())!.draft.payload).toMatchObject({ ocrStatus: 'manual', isManualEdited: true });
+      expect((await loadSaved())!.draft.payload.ocrToken).toBeUndefined();
       expect(mocks.scoreAttackClient.requestOcr).not.toHaveBeenCalled();
       expect(mocks.scoreAttackClient.submitScore).not.toHaveBeenCalled();
     });
 
-    it('restores a saved draft and preview, allows editing without a new image and invalidates replacement tokens', async () => {
+    it('restores verified scores as read-only while allowing metadata edits and invalidating replacement tokens', async () => {
       const first = onlinePage();
       await readSelected();
       await userEvent.click(screen.getByRole('button', { name: 'この内容で保存' }));
@@ -278,6 +297,9 @@ describe('SubmitEvidencePage', () => {
       await waitFor(() => expect((screen.getByRole('textbox', { name: 'EX SCORE' }) as HTMLInputElement).value).toBe('180'));
       expect(screen.getByAltText('端末に登録したスコア画像')).toBeTruthy();
       expect(mocks.scoreAttackClient.requestOcr).not.toHaveBeenCalled();
+      expect((screen.getByRole('textbox', { name: 'EX SCORE' }) as HTMLInputElement).readOnly).toBe(true);
+      expect((screen.getByRole('textbox', { name: 'MISS COUNT' }) as HTMLInputElement).readOnly).toBe(true);
+      expect(screen.queryByRole('button', { name: /手動で修正/ })).toBeNull();
       fireEvent.change(screen.getByRole('textbox', { name: /DJ NAME/ }), { target: { value: 'OTHER' } });
       await userEvent.click(screen.getByRole('button', { name: 'この内容で保存' }));
       await waitFor(() => expect(second.onSaved).toHaveBeenCalled());

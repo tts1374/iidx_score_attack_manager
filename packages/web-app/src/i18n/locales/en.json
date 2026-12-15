@@ -1185,7 +1185,7 @@
       "check_badge": "Check required",
       "manual_notice": "Enter the scores shown in your image.",
       "save": "Save these scores",
-      "unlock": "Edit manually (requires review)",
+      "verified_notice": "If the read scores look wrong, submit them as shown and contact the organizer. The organizer can correct the scores and approve your submission in the management screen.",
       "miss_required": "This song is ranked by MISS COUNT. Enter MISS COUNT as well.",
       "score_bounds": "Enter a whole number from 0 to {{max}} for {{field}}.",
       "reference": "Read reference: EX SCORE {{exScore}} / MISS COUNT {{missCount}}",

@@ -8,7 +8,7 @@ Branch: feat/sa-phase4-submit-detail
 ## Design and scope
 
 - Preserve the existing overview/picker/preview, summary, chart list and fixed footer structures. Offline tournaments keep their current immediate-save and share flow.
-- Add one online confirmation section after the preview. Automatically read the separately encoded upload image, lock verified scores, allow explicit manual correction, and save locally without submitting.
+- Add one online confirmation section after the preview. Automatically read the separately encoded upload image, keep verified scores read-only, allow manual entry for unverified readings, and save locally without submitting. Verified results that appear incorrect are submitted as shown and referred to the organizer for correction and approval.
 - Keep the exact encoded upload bytes and draft metadata together in a versioned OPFS document, bound to evidence SHA-256 and update sequence. Validate this binding and upload hash on every read; deletion/replacement invalidates old drafts. No DDL, user_version or def_hash changes.
 - Online submission status belongs to the draft; OS image sharing continues using needs_send. Neither action changes the other's state. Submit sequentially, persist each success immediately, retain failures for retry.
 - Keep API errors in plain translated language and add only missing symmetric ja/en/ko keys.
@@ -27,10 +27,14 @@ Data impact: additive device-local drafts and encoded images only. Existing evid
 
 ## Validation
 
+Owner review follow-up (A), revision base `72ea4241ca915f888c4578fd37d4bc15e75b9585`: derive the score lock directly from verified status, signed reading and manual-edit state; provide organizer-correction guidance while retaining metadata edits, rereading, image replacement and unverified manual entry. Scope: ScoreDraftForm, its page tests, symmetric locale additions, this artifact and the PR-10 specification paragraph. No persistence, API or footer changes. Validate with all four required Volta commands, source/locale/encoding guards and twelve refreshed comparison PNGs at the new commit. One local follow-up commit; no push/PR.
+
+A validation repeated successfully: all four required commands pass with 1,048 tests, including 22 SubmitEvidencePage tests. Nine ja/en/ko browser interaction checks pass for verified immutability/guidance, metadata and token preservation, rereading, unverified manual entry and the existing detail flow. Each language has zero changes to pre-BASE_SHA keys and zero implementation terms; named placeholders match. Final twelve screenshot paths, viewport/console measurements, commit SHA and clean status are recorded in the A follow-up delivery report under ignored `.tmp_codex/pr10-screenshots/`.
+
 - [x] Clean start and expected HEAD; rename Orca initial branch.
 - [x] Plan before implementation.
 - [x] Service tests: exact-byte roundtrip, stale/deleted evidence, corrupted draft, failed writes, independent submission status; 17 draft tests and one share-text test.
-- [x] Submit tests: offline unchanged; verified lock; metadata edits; manual correction; fallback/retry; bounds; restore; local save only; 22 tests.
+- [x] Submit tests: offline unchanged; verified scores always read-only with organizer guidance; metadata edits; unverified manual entry; fallback/retry; bounds; restore; local save only; 22 tests.
 - [x] Detail tests: offline unchanged; footer actions; sequential/partial submit and resubmit retry; result link; score text; sharing state independence; 46 tests.
 - [x] DB lifecycle tests: replacement, deletion, tournament deletion, expiry, missing files and identical-image re-registration; six tests.
 - [x] `volta run --node 22.23.4 pnpm run sync:versions:check`: passed.
@@ -38,18 +42,18 @@ Data impact: additive device-local drafts and encoded images only. Existing evid
 - [x] `volta run --node 22.23.4 pnpm -r test`: 55 files / 1,048 tests passed (shared 163, pwa 49, db 76, public-catalog-api 318, web-app 442).
 - [x] `volta run --node 22.23.4 pnpm -r build`: passed, all five packages; non-blocking Vite large-chunk warning.
 - [x] Actual Chromium 375x812 light/dark comparison screenshots (12 PNGs) in ignored `.tmp_codex/pr10-screenshots`; 24 captured states: horizontal overflow 0, console errors/warnings 0.
-- [x] Nine additional ja/en/ko browser interaction checks: DJ NAME 13-code-point rejection / 12-code-point save, manual correction without a token, unchanged upload hash, sharing after submission, resubmission after sharing, native result-link navigation.
+- [x] Nine additional ja/en/ko browser interaction checks: DJ NAME 13-code-point rejection / 12-code-point save, verified score immutability and organizer guidance, metadata/token preservation, unverified manual entry without a token, unchanged upload hash, sharing after submission, resubmission after sharing, native result-link navigation.
 - [x] UTF-8 no BOM / LF, `git diff --check`, scoped diff and frozen-structure review. Final commit SHA and post-commit clean status are recorded in the local delivery report.
 
 ## Commit plan and rollback
 
-One logical commit for the integrated local draft/form/detail flow, focused tests, translations and this execution record. Rollback by reverting that commit; existing evidence/DB schema is unchanged and unused draft files are ignored by older code. No push or PR until further instruction and screenshot approval.
+The initial integrated flow, tests, translations and execution record are one logical commit. The owner A follow-up is a separate local commit covering the verified-score form, translations, tests and specification. Reverting that follow-up restores the preceding UI; storage and schema are unaffected. No push or PR until further instruction and screenshot approval.
 
 ## Results / remaining work
 
 Implementation and required automatic checks are complete. Browser plugin was unavailable; cached Playwright and installed Chromium were used without dependency changes. The browser harness renders actual page components, theme and CSS with real SQLite/OPFS; reading/submission responses and OS sharing are controlled test doubles. Production services, actual destination apps and physical mobile devices were not exercised. Human screen approval remains pending; screenshot generation alone does not imply approval. PR-11 results/admin/Home implementation remains out of scope.
 
-The twelve comparison files use the names requested in the dispatch. The baseline has no online form or online-completion dialog: online form comparisons show its existing preview, and the completion comparison explicitly labels the baseline's existing image-share confirmation. Offline detail captures are pixel-identical in both themes; the light offline submission capture differs by at most one channel level at five pixels, and the dark capture is pixel-identical. The frozen submit card sections, tournament summary, stylesheet and schema were checked against BASE_SHA. The final DJ NAME limit correction does not alter these captured states, which use `PLAYER`; its boundary behavior was rechecked in all three languages.
+The twelve comparison files use the names requested in the dispatch and compare the fixed BASE_SHA with the current follow-up HEAD. The baseline has no online form or online-completion dialog: online form comparisons show its existing preview, and the completion comparison explicitly labels the baseline's existing image-share confirmation. The verified Light/Dark views show organizer-correction guidance with read-only scores, metadata fields, rereading and local saving. The frozen submit card sections, tournament summary, stylesheet and schema are checked against BASE_SHA. Pixel-comparison details and all absolute screenshot paths are recorded in the local delivery report.
 
 Continuous browser interaction exposed a share notification covering the footer. Online notifications now appear at the top so submission remains clickable; offline notification placement is unchanged. Earlier test fixture/date expectations and strict optional-property errors were corrected before the final successful checks. No skill changes are needed: these were implementation/test fixes and a resolved dispatch-contract correction.
 
