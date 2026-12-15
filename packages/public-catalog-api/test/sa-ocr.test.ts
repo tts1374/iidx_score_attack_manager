@@ -98,7 +98,7 @@ describe('score attack OCR handler', () => {
       payload: { v: 1, verified: true, exp: NOW / 1000 + 900 } });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, init] = fetchImpl.mock.calls[0]!;
-    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent');
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
     expect(String(url)).not.toContain(environment().GEMINI_API_KEY);
     expect(new Headers(init?.headers).get('x-goog-api-key')).toBe(environment().GEMINI_API_KEY);
     expect(init?.signal).toBeInstanceOf(AbortSignal);
@@ -106,17 +106,28 @@ describe('score attack OCR handler', () => {
     expect(sent).toEqual({ systemInstruction: { parts: [{ text: OCR_SYSTEM_INSTRUCTION }] },
       contents: [{ role: 'user', parts: [{ text: OCR_USER_PROMPT }, { inlineData: { mimeType: input.mime, data: btoa(String.fromCharCode(...input.bytes)) } }] }],
       generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: OCR_RESPONSE_SCHEMA } });
+    expect(sent.systemInstruction.parts[0].text).toContain('Row 1 (top GREAT, cyan/rainbow/white flashing) is pgreat');
+    expect(sent.systemInstruction.parts[0].text).toContain('Row 4 BAD -> bad, Row 5 POOR -> poor. NEVER copy the POOR number into BAD');
+    expect(sent.systemInstruction.parts[0].text).toContain('F-COMBO or COMBO BREAK 0 can coexist with POOR > 0 and MISS COUNT > 0 due to empty POOR');
+    expect(sent.systemInstruction.parts[0].text).toContain('Distinguish digital 8 (middle horizontal bar) from 0 (empty middle)');
+    expect(sent.contents[0].parts[0].text).toContain('Map top GREAT to pgreat and second GREAT to great, keeping strict row alignment for BAD vs POOR.');
+    expect(sent.contents[0].parts[0].text).toContain('F-COMBO / COMBO BREAK 0; empty POOR can be positive, so read printed digits carefully (8 vs 0).');
     expect(JSON.stringify(sent)).not.toContain(environment().OCR_SIGNING_SECRET);
   });
 
-  it('uses the configured encoded model and timeout', async () => {
-    const env = { ...environment(), GEMINI_MODEL: 'model/name', OCR_TIMEOUT_MS: '25' };
+  it.each([
+    { model: 'model/name', timeoutMs: '25', expectedModel: 'model%2Fname', expectedTimeout: 25 },
+    { model: undefined, timeoutMs: undefined, expectedModel: 'gemini-3.5-flash-lite', expectedTimeout: 12000 },
+  ])('uses model $expectedModel and timeout $expectedTimeout', async ({ model, timeoutMs, expectedModel, expectedTimeout }) => {
+    const env = environment();
+    if (model !== undefined) env.GEMINI_MODEL = model;
+    if (timeoutMs !== undefined) env.OCR_TIMEOUT_MS = timeoutMs;
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     try {
       const fetchImpl = provider();
       expect((await run(multipart(), fetchImpl, {}, env)).status).toBe(200);
-      expect(fetchImpl.mock.calls[0]![0]).toBe('https://generativelanguage.googleapis.com/v1beta/models/model%2Fname:generateContent');
-      expect(timeout).toHaveBeenCalledWith(25);
+      expect(fetchImpl.mock.calls[0]![0]).toBe(`https://generativelanguage.googleapis.com/v1beta/models/${expectedModel}:generateContent`);
+      expect(timeout.mock.calls).toEqual([[expectedTimeout]]);
     } finally {
       timeout.mockRestore();
     }
@@ -196,16 +207,54 @@ describe('score attack OCR handler', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it.each([429, 503])('immediately returns manual fallback for provider HTTP %s without retry', async (status) => {
+  it('retries HTTP 503 once after backoff with a fresh timeout and issues a valid token on success', async () => {
+    const unavailable = new Response('provider-private-body', { status: 503 });
+    const cancel = vi.spyOn(unavailable.body!, 'cancel');
+    const fetchImpl = provider().mockResolvedValueOnce(unavailable);
+    const wait = vi.fn(async (_ms: number) => {
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(cancel).toHaveBeenCalledTimes(1);
+    });
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      const response = await run(multipart(), fetchImpl, { wait });
+      expect(response.status).toBe(200);
+      const result = await body(response);
+      expect(result).toMatchObject({ ocrStatus: 'verified', verified: true });
+      expect(await verifyOcrToken(result.ocrToken as string, {
+        imageSha256: await sha256Hex(WEBP), exScore: 190, missCount: 5,
+      }, environment().OCR_SIGNING_SECRET!, { nowMs: NOW })).toMatchObject({ ok: true });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(wait.mock.calls).toEqual([[500]]);
+      expect(timeout.mock.calls).toEqual([[12000], [12000]]);
+      const [firstUrl, firstInit] = fetchImpl.mock.calls[0]!;
+      const [secondUrl, secondInit] = fetchImpl.mock.calls[1]!;
+      expect(secondUrl).toBe(firstUrl);
+      expect(secondInit?.body).toBe(firstInit?.body);
+      expect(firstInit?.signal).toBeInstanceOf(AbortSignal);
+      expect(secondInit?.signal).toBeInstanceOf(AbortSignal);
+      expect(secondInit?.signal).not.toBe(firstInit?.signal);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it.each([
+    { status: 429, attempts: 1, waits: 0 },
+    { status: 503, attempts: 2, waits: 1 },
+  ])('returns manual fallback after $attempts attempt(s) for provider HTTP $status', async ({ status, attempts, waits }) => {
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response('provider-private-body', { status }));
-    const response = await run(multipart(), fetchImpl, { allowedOrigin: 'https://example.com' });
+    const wait = vi.fn(async (_ms: number) => {});
+    const response = await run(multipart(), fetchImpl, { allowedOrigin: 'https://example.com', wait });
     expect(response.status).toBe(429);
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://example.com');
     const result = await body(response);
     expect(result).toEqual({ ocrStatus: 'rate_limited', verified: false, fallbackToManual: true,
       error: { code: 'OCR_RATE_LIMITED', message: expect.any(String) } });
     expect(JSON.stringify(result)).not.toContain('provider-private-body');
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(attempts);
+    expect(wait).toHaveBeenCalledTimes(waits);
+    if (waits) expect(wait).toHaveBeenCalledWith(500);
   });
 
   it.each(['TimeoutError', 'AbortError'])('maps %s to rate limited with no retry', async (name) => {
@@ -247,6 +296,7 @@ describe('score attack OCR handler', () => {
   });
 
   it.each([
+    ['HTTP 400', () => new Response('provider-private-body', { status: 400 })],
     ['HTTP 500', () => new Response(`${environment().GEMINI_API_KEY} ${environment().OCR_SIGNING_SECRET} provider-private-body`, { status: 500 })],
     ['invalid provider JSON', () => new Response('provider-private-body')],
     ['invalid extracted JSON', () => Response.json({ candidates: [{ content: { parts: [{ text: 'provider-private-body' }] } }] })],

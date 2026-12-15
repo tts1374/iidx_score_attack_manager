@@ -109,12 +109,12 @@ export function parseScoreAttackConfig(env: PublicCatalogEnv): ScoreAttackConfig
     throw new Error('OCR_SIGNING_SECRET is required');
   }
 
-  const geminiModel = env.GEMINI_MODEL?.trim() ?? 'gemini-2.5-flash-lite';
+  const geminiModel = env.GEMINI_MODEL?.trim() ?? 'gemini-3.5-flash-lite';
   if (!geminiModel) {
     throw new Error('GEMINI_MODEL must not be empty');
   }
 
-  const timeout = env.OCR_TIMEOUT_MS?.trim() ?? '8000';
+  const timeout = env.OCR_TIMEOUT_MS?.trim() ?? '12000';
   const ocrTimeoutMs = Number(timeout);
   if (!/^\d+$/.test(timeout) || !Number.isSafeInteger(ocrTimeoutMs) || ocrTimeoutMs <= 0) {
     throw new Error('OCR_TIMEOUT_MS must be a positive safe integer');

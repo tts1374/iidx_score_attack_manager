@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   parsePublicCatalogConfig,
   parseScoreAttackConfig,
@@ -36,9 +37,16 @@ describe('parseScoreAttackConfig', () => {
 
   it('uses defaults when model and timeout are omitted', () => {
     expect(parseScoreAttackConfig(createEnv())).toMatchObject({
-      geminiModel: 'gemini-2.5-flash-lite',
-      ocrTimeoutMs: 8000,
+      geminiModel: 'gemini-3.5-flash-lite',
+      ocrTimeoutMs: 12000,
     });
+  });
+
+  it.each(['default', 'staging', 'production'])('keeps %s Wrangler OCR settings aligned with defaults', (name) => {
+    const wrangler = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+    const vars = name === 'default' ? wrangler.vars : wrangler.env[name].vars;
+    expect(vars).toMatchObject({ GEMINI_MODEL: 'gemini-3.5-flash-lite', OCR_TIMEOUT_MS: '12000' });
+    expect(parseScoreAttackConfig({ ...createEnv(), ...vars })).toEqual(parseScoreAttackConfig(createEnv()));
   });
 
   it.each(['EVIDENCE_BUCKET', 'GEMINI_API_KEY', 'OCR_SIGNING_SECRET'] as const)(

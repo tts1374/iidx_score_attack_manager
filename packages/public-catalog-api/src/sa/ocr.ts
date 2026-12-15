@@ -22,7 +22,9 @@ CRITICAL DISAMBIGUATION RULES:
 3. IGNORE RIVAL LIST & RIVAL TOP:
    - Completely ignore the RIVAL ranking list, RIVAL TOP score, ARENA scores, and NEXT RANK / TARGET DIFF numbers.
 4. JUDGE BREAKDOWN:
-   - Read the 5 judgement rows in order: PGREAT (JUST GREAT / FLASHING GREAT), GREAT, GOOD, BAD, POOR.
+   - Both first and second rows are printed GREAT, not PGREAT. Row 1 (top GREAT, cyan/rainbow/white flashing) is pgreat; Row 2 (second GREAT, yellow/orange) is great. When all 5 rows are visible, NEVER set pgreat to null and shift the top GREAT into great.
+   - Align each number horizontally with its row: Row 1 top GREAT -> pgreat, Row 2 second GREAT -> great, Row 3 GOOD -> good, Row 4 BAD -> bad, Row 5 POOR -> poor. NEVER copy the POOR number into BAD; BAD=0 with POOR=1 or 2 is common.
+   - F-COMBO or COMBO BREAK 0 can coexist with POOR > 0 and MISS COUNT > 0 due to empty POOR. NEVER assume missCount=0 or poor=0 from these labels; read the printed numbers. Distinguish digital 8 (middle horizontal bar) from 0 (empty middle).
    - Read exact integers. Do NOT compute or adjust numbers to force a sum; report literally what is printed on screen.
 5. PLAY OPTION DETECTION (OPTIONAL):
    - If visible on the result screen, detect the player's chart arrangement option: "正規" (OFF/regular), "MIRROR", "RANDOM", "R-RANDOM", "S-RANDOM", or "FLIP" (DP). If not clearly visible, return "UNKNOWN".
@@ -31,6 +33,8 @@ CRITICAL DISAMBIGUATION RULES:
 
 export const OCR_USER_PROMPT = `Extract the current play's EX SCORE, MISS COUNT, and JUDGE breakdown (PGREAT, GREAT, GOOD, BAD, POOR) from this beatmania IIDX result image.
 Follow all disambiguation rules strictly (1P/2P side, cyan/current side only, ignore RIVAL list and BEST).
+Map top GREAT to pgreat and second GREAT to great, keeping strict row alignment for BAD vs POOR.
+Never assume zero MISS COUNT or POOR from F-COMBO / COMBO BREAK 0; empty POOR can be positive, so read printed digits carefully (8 vs 0).
 Return JSON matching the schema.`;
 
 export const OCR_RESPONSE_SCHEMA = {
@@ -220,6 +224,7 @@ function providerExtraction(value: unknown): OcrExtractedData {
 export interface ScoreAttackOcrOptions {
   allowedOrigin?: string | null;
   fetchImpl?: typeof fetch;
+  wait?: (ms: number) => Promise<void>;
   nowMs?: () => number;
   resolveNotesBySongId?: (songId: string) => Promise<number | null>;
 }
@@ -304,9 +309,8 @@ export async function handleScoreAttackOcrRequest(
       notes = await options.resolveNotesBySongId(songId.trim());
     }
     const config = parseScoreAttackConfig(env);
-    let response: Response;
     try {
-      response = await (options.fetchImpl ?? fetch)(
+      const requestGemini = () => (options.fetchImpl ?? fetch)(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent`,
         { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiApiKey },
           signal: AbortSignal.timeout(config.ocrTimeoutMs),
@@ -314,6 +318,13 @@ export async function handleScoreAttackOcrRequest(
             contents: [{ role: 'user', parts: [{ text: OCR_USER_PROMPT }, { inlineData: { mimeType: image.type, data: base64(bytes) } }] }],
             generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: OCR_RESPONSE_SCHEMA } }) },
       );
+      let response = await requestGemini();
+      if (response.status === 503) {
+        await response.body?.cancel();
+        const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+        await wait(500);
+        response = await requestGemini();
+      }
       if (response.status === 429 || response.status === 503) return failure(true);
       if (!response.ok) return failure();
       // Keep body reading inside the timeout error boundary as well as fetch.
