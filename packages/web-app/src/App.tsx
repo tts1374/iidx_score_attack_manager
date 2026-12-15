@@ -43,6 +43,9 @@ import { useTranslation } from 'react-i18next';
 
 import { APP_LANGUAGE_SETTING_KEY, ensureI18n, normalizeLanguage, type AppLanguage } from './i18n';
 import { ImportQrScannerDialog } from './components/ImportQrScannerDialog';
+import { ScoreAttackCreatedDialog, type CreatedOnlineTournament } from './components/ScoreAttackCreatedDialog';
+import { createOnlineTournament } from './services/score-attack-create';
+import { ScoreAttackClientError } from './services/score-attack-client';
 import { UnsupportedScreen } from './components/UnsupportedScreen';
 import type { UnsupportedScreenProps } from './components/UnsupportedScreen';
 import { CreateTournamentPage } from './pages/CreateTournamentPage';
@@ -86,7 +89,10 @@ import {
 import { resolveErrorMessage } from './utils/error-i18n';
 import { consumeWhatsNewVisibility } from './utils/whats-new';
 import { CURRENT_VERSION } from './version';
+import { captureScoreAttackAdminToken, matchScoreAttackAdminPath, matchScoreAttackResultsPath, readScoreAttackAdminToken } from './utils/score-attack-route';
 import { registerHomeFilterSampleDebugApi } from './debug/home-filter-sample-seed';
+
+captureScoreAttackAdminToken();
 
 function todayJst(): string {
   const now = new Date();
@@ -210,7 +216,9 @@ type RouteState =
   | { name: 'create' }
   | { name: 'detail'; tournamentUuid: string }
   | { name: 'submit'; tournamentUuid: string; chartId: number; progressSnapshot: DetailProgressSnapshot }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'sa-admin'; tournamentId: string }
+  | { name: 'sa-results'; tournamentId: string };
 
 interface DetailProgressSnapshot {
   shared: number;
@@ -284,6 +292,11 @@ function isCreatePath(pathname: string): boolean {
 }
 
 function createInitialRouteStack(): RouteState[] {
+  captureScoreAttackAdminToken();
+  const adminId = matchScoreAttackAdminPath(window.location.pathname);
+  if (adminId) return [{ name: 'home' }, { name: 'sa-admin', tournamentId: adminId }];
+  const resultsId = matchScoreAttackResultsPath(window.location.pathname);
+  if (resultsId) return [{ name: 'home' }, { name: 'sa-results', tournamentId: resultsId }];
   if (isImportConfirmPath(window.location.pathname)) {
     return [{ name: 'home' }, { name: 'import-confirm' }];
   }
@@ -1089,7 +1102,7 @@ async function resolveOpfsStatus(): Promise<AppInfoCardData['opfsStatus']> {
 }
 
 export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
-  const { appDb, opfs, publicCatalogClient, songMasterService } = useAppServices();
+  const { appDb, opfs, publicCatalogClient, scoreAttackClient, songMasterService } = useAppServices();
   const { t } = useTranslation();
   const theme = useTheme();
   const prefersReducedMotion = usePrefersReducedMotion();
@@ -1112,6 +1125,25 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
   );
 
   const [routeStack, setRouteStack] = React.useState<RouteState[]>(() => createInitialRouteStack());
+  React.useEffect(() => {
+    const onLocationChange = () => {
+      captureScoreAttackAdminToken();
+      const adminId = matchScoreAttackAdminPath(window.location.pathname);
+      const resultsId = matchScoreAttackResultsPath(window.location.pathname);
+      setRouteStack((previous) => {
+        if (adminId) return [{ name: 'home' }, { name: 'sa-admin', tournamentId: adminId }];
+        if (resultsId) return [{ name: 'home' }, { name: 'sa-results', tournamentId: resultsId }];
+        const current = previous[previous.length - 1];
+        return current?.name === 'sa-admin' || current?.name === 'sa-results' ? createInitialRouteStack() : previous;
+      });
+    };
+    window.addEventListener('popstate', onLocationChange);
+    window.addEventListener('hashchange', onLocationChange);
+    return () => {
+      window.removeEventListener('popstate', onLocationChange);
+      window.removeEventListener('hashchange', onLocationChange);
+    };
+  }, []);
   const [homeQuery, setHomeQuery] = React.useState<HomeQueryState>(() => createDefaultHomeQueryState());
   const [homeTournamentBuckets, setHomeTournamentBuckets] = React.useState<HomeTournamentBuckets>(EMPTY_HOME_TOURNAMENT_BUCKETS);
   const [homeSearchMode, setHomeSearchMode] = React.useState(false);
@@ -1164,6 +1196,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
   const [createDraft, setCreateDraft] = React.useState<CreateTournamentDraft | null>(null);
   const [createDraftDirty, setCreateDraftDirty] = React.useState(false);
   const [createSaving, setCreateSaving] = React.useState(false);
+  const [createdOnlineTournament, setCreatedOnlineTournament] = React.useState<CreatedOnlineTournament | null>(null);
   const [createSaveError, setCreateSaveError] = React.useState<string | null>(null);
   const [createDraftDialogState, setCreateDraftDialogState] = React.useState<CreateDraftDialogState>({ kind: 'none' });
   const [debugModeEnabled, setDebugModeEnabled] = React.useState(() => readDebugMode());
@@ -2159,7 +2192,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
   React.useEffect(() => {
     const pathname = window.location.pathname;
     if (route.name === 'home') {
-      if (isImportConfirmPath(pathname) || isCreatePath(pathname)) {
+      if (isImportConfirmPath(pathname) || isCreatePath(pathname) || matchScoreAttackAdminPath(pathname) || matchScoreAttackResultsPath(pathname)) {
         window.history.replaceState(window.history.state, '', HOME_PATH);
       }
       return;
@@ -2432,6 +2465,14 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
     setCreateSaving(true);
     setCreateSaveError(null);
     try {
+      if (createDraft.onlineEnabled) {
+        const created = await createOnlineTournament(createDraft, scoreAttackClient, appDb);
+        clearStoredCreateDraft();
+        setCreateDraftDirty(false);
+        setCreatedOnlineTournament(created);
+        await refreshTournamentList();
+        return;
+      }
       const input = buildCreateTournamentInput(createDraft, validation.selectedChartIds);
       const publishPayload = buildPublicTournamentPayload(input.tournamentUuid ?? crypto.randomUUID(), input);
       const publishEnabled = publicCatalogClient.isAvailable();
@@ -2455,7 +2496,9 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
         startBackgroundTournamentPublication(tournamentUuid, publishPayload);
       }
     } catch (error) {
-      setCreateSaveError(resolveErrorMessage(t, error, 'error.description.generic'));
+      setCreateSaveError(createDraft.onlineEnabled
+        ? t(error instanceof ScoreAttackClientError && error.kind === 'unavailable' ? 'score_attack.error.unavailable' : 'score_attack.create.failed')
+        : resolveErrorMessage(t, error, 'error.description.generic'));
     } finally {
       setCreateSaving(false);
     }
@@ -2464,6 +2507,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
     createDraft,
     createSaving,
     publicCatalogClient,
+    scoreAttackClient,
     pushToast,
     refreshTournamentList,
     resetRoute,
@@ -2549,6 +2593,10 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
         return t('common.page_title.submit');
       case 'settings':
         return t('settings.title');
+      case 'sa-admin':
+        return t('score_attack.admin.title');
+      case 'sa-results':
+        return t('score_attack.results.title');
       default:
         return '';
     }
@@ -3033,6 +3081,13 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
           </div>
         ) : null}
 
+        {(route.name === 'sa-admin' || route.name === 'sa-results') && (
+          <Typography role="status">
+            {t(route.name === 'sa-admin' && !readScoreAttackAdminToken(route.tournamentId)
+              ? 'score_attack.error.admin_token_required' : 'score_attack.route.preparing')}
+          </Typography>
+        )}
+
         {route.name === 'home' && (
           <>
             <section className="homeAppliedChipsRow" aria-label="home-applied-filters">
@@ -3195,6 +3250,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
 
         {route.name === 'create' && createDraft && (
           <CreateTournamentPage
+            scoreAttackAvailable={scoreAttackClient.isAvailable()}
             draft={createDraft}
             todayDate={todayDate}
             saving={createSaving}
@@ -3256,6 +3312,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
 
         {route.name === 'settings' && (
           <SettingsPage
+            playerSettingsDb={appDb}
             appInfo={appInfoSnapshot}
             songMasterMeta={songMasterMeta}
             language={language}
@@ -3275,6 +3332,15 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
             onResetLocalData={resetLocalData}
           />
         )}
+
+        {createdOnlineTournament ? <ScoreAttackCreatedDialog created={createdOnlineTournament} onClose={() => {
+          const tournamentUuid = createdOnlineTournament.tournamentUuid;
+          setCreatedOnlineTournament(null);
+          setCreateDraft(null);
+          void reloadDetail(tournamentUuid).then((loaded) => {
+            if (loaded) resetRoute({ name: 'detail', tournamentUuid });
+          });
+        }} /> : null}
 
         <Drawer
           anchor="bottom"

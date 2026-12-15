@@ -4,6 +4,25 @@ export interface PublicCatalogEnv {
   RATE_LIMIT_SALT: string;
   RATE_LIMIT_MAX_REQUESTS?: string;
   RATE_LIMIT_WINDOW_SECONDS?: string;
+  EVIDENCE_BUCKET?: R2Bucket;
+  GEMINI_API_KEY?: string;
+  OCR_SIGNING_SECRET?: string;
+  GEMINI_MODEL?: string;
+  OCR_TIMEOUT_MS?: string;
+}
+
+export interface ScoreAttackEnv extends PublicCatalogEnv {
+  EVIDENCE_BUCKET: R2Bucket;
+  GEMINI_API_KEY: string;
+  OCR_SIGNING_SECRET: string;
+}
+
+export interface ScoreAttackConfig {
+  evidenceBucket: R2Bucket;
+  geminiApiKey: string;
+  ocrSigningSecret: string;
+  geminiModel: string;
+  ocrTimeoutMs: number;
 }
 
 export interface PublicCatalogConfig {
@@ -72,5 +91,40 @@ export function parsePublicCatalogConfig(env: PublicCatalogEnv): PublicCatalogCo
       DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
       'RATE_LIMIT_WINDOW_SECONDS',
     ),
+  };
+}
+
+export function parseScoreAttackConfig(env: PublicCatalogEnv): ScoreAttackConfig {
+  if (!env.EVIDENCE_BUCKET) {
+    throw new Error('EVIDENCE_BUCKET is required');
+  }
+
+  const geminiApiKey = env.GEMINI_API_KEY?.trim();
+  if (!geminiApiKey) {
+    throw new Error('GEMINI_API_KEY is required');
+  }
+
+  const ocrSigningSecret = env.OCR_SIGNING_SECRET?.trim();
+  if (!ocrSigningSecret) {
+    throw new Error('OCR_SIGNING_SECRET is required');
+  }
+
+  const geminiModel = env.GEMINI_MODEL?.trim() ?? 'gemini-2.5-flash-lite';
+  if (!geminiModel) {
+    throw new Error('GEMINI_MODEL must not be empty');
+  }
+
+  const timeout = env.OCR_TIMEOUT_MS?.trim() ?? '8000';
+  const ocrTimeoutMs = Number(timeout);
+  if (!/^\d+$/.test(timeout) || !Number.isSafeInteger(ocrTimeoutMs) || ocrTimeoutMs <= 0) {
+    throw new Error('OCR_TIMEOUT_MS must be a positive safe integer');
+  }
+
+  return {
+    evidenceBucket: env.EVIDENCE_BUCKET,
+    geminiApiKey,
+    ocrSigningSecret,
+    geminiModel,
+    ocrTimeoutMs,
   };
 }

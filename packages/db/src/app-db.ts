@@ -15,6 +15,8 @@ import {
   IdFactory,
   ImportTargetTournament,
   ImportTournamentResult,
+  PlayerPlayEnv,
+  PlayerProfile,
   RuntimeClock,
   SongSummary,
   SongMasterChartDetail,
@@ -76,6 +78,14 @@ function normalizeDbText(value: unknown): string | null {
   }
   const text = String(value).trim();
   return text.length > 0 ? text : null;
+}
+
+function normalizeChartNotes(value: unknown): number | null {
+  if (typeof value !== 'number' && typeof value !== 'string') {
+    return null;
+  }
+  const notes = Number(value);
+  return Number.isSafeInteger(notes) && notes > 0 ? notes : null;
 }
 
 function normalizeTournamentPublicationStatus(value: unknown): TournamentPublicationStatus {
@@ -288,6 +298,38 @@ export class AppDatabase {
     );
   }
 
+  async getOrCreateBrowserId(): Promise<string> {
+    const existing = await this.getSetting('player.browser_id');
+    if (existing && existing.trim().length > 0) {
+      return existing;
+    }
+    const browserId = this.idFactory.uuid();
+    await this.setSetting('player.browser_id', browserId);
+    return browserId;
+  }
+
+  async getPlayerProfile(): Promise<PlayerProfile> {
+    const djName = (await this.getSetting('player.dj_name')) ?? '';
+    const playEnv = await this.getSetting('player.default_play_env');
+    return { djName, defaultPlayEnv: playEnv === 'AC' || playEnv === 'INF' ? playEnv : '' };
+  }
+
+  async setPlayerProfile(profile: { djName: string; defaultPlayEnv: PlayerPlayEnv }): Promise<void> {
+    if (profile.defaultPlayEnv !== 'AC' && profile.defaultPlayEnv !== 'INF' && profile.defaultPlayEnv !== '') {
+      throw new Error('defaultPlayEnv must be AC, INF, or an empty string.');
+    }
+    const djName = profile.djName.trim();
+    await this.exec('BEGIN IMMEDIATE TRANSACTION');
+    try {
+      await this.setSetting('player.dj_name', djName);
+      await this.setSetting('player.default_play_env', profile.defaultPlayEnv);
+      await this.exec('COMMIT');
+    } catch (error) {
+      await this.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   async getSetting(key: string): Promise<string | null> {
     const rows = await this.query<{ key: string; value: string }>(
       'SELECT "key" as key, value FROM app_settings',
@@ -429,9 +471,11 @@ export class AppDatabase {
            public_delete_token,
            public_status,
            last_publish_attempt_at,
+           remote_tournament_id,
+           admin_token,
            created_at,
            updated_at
-         ) VALUES(?, NULL, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?, ?, ?)`,
+         ) VALUES(?, NULL, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
         [
           tournamentUuid,
           defHash,
@@ -442,16 +486,19 @@ export class AppDatabase {
           payload.end,
           publicStatus,
           lastPublishAttemptAt,
+          input.remoteTournamentId ?? null,
+          input.adminToken ?? null,
           now,
           now,
         ],
       );
 
       for (const chartId of payload.charts) {
+        const meta = input.chartMetas?.find((entry) => entry.chartId === chartId);
         await this.exec(
-          `INSERT INTO tournament_charts(tournament_uuid, chart_id)
-           VALUES(?, ?)`,
-          [tournamentUuid, chartId],
+          `INSERT INTO tournament_charts(tournament_uuid, chart_id, remote_song_id, rule_type, notes)
+           VALUES(?, ?, ?, ?, ?)`,
+          [tournamentUuid, chartId, meta?.remoteSongId ?? null, meta?.ruleType ?? 'ex_score', meta?.notes ?? null],
         );
       }
       await this.exec('COMMIT');
@@ -609,10 +656,11 @@ export class AppDatabase {
         play_style: unknown;
         difficulty: unknown;
         level: unknown;
+        notes?: unknown;
       }>({
         dbId,
         sql: `
-          SELECT c.chart_id, m.title, ${titleQualifierSelectSql}, c.play_style, c.difficulty, c.level
+          SELECT c.chart_id, m.title, ${titleQualifierSelectSql}, c.play_style, c.difficulty, c.level, c.notes
           FROM chart c
           LEFT JOIN music m ON m.music_id = c.music_id
           WHERE c.chart_id IN (${placeholders})
@@ -633,6 +681,7 @@ export class AppDatabase {
           playStyle: playStyle ?? '-',
           difficulty: difficulty ?? '-',
           level: level ?? '-',
+          notes: normalizeChartNotes(row.notes),
         };
       });
     } finally {
@@ -801,6 +850,8 @@ export class AppDatabase {
       public_delete_token: string | null;
       public_status: string | null;
       last_publish_attempt_at: string | null;
+      remote_tournament_id: string | null;
+      admin_token: string | null;
       chart_count: number;
       submitted_count: number;
       send_waiting_count: number;
@@ -819,6 +870,8 @@ export class AppDatabase {
         t.public_delete_token,
         t.public_status,
         t.last_publish_attempt_at,
+        t.remote_tournament_id,
+        t.admin_token,
         COUNT(DISTINCT tc.chart_id) AS chart_count,
         COUNT(DISTINCT CASE WHEN e.file_deleted = 0 THEN tc.chart_id END) AS submitted_count,
         COUNT(DISTINCT CASE WHEN e.file_deleted = 0 AND e.needs_send = 1 THEN tc.chart_id END) AS send_waiting_count
@@ -857,6 +910,8 @@ export class AppDatabase {
         publicDeleteToken: row.public_delete_token,
         publicStatus: normalizeTournamentPublicationStatus(row.public_status),
         lastPublishAttemptAt: row.last_publish_attempt_at,
+        remoteTournamentId: row.remote_tournament_id,
+        adminToken: row.admin_token,
       };
     });
   }
@@ -877,6 +932,8 @@ export class AppDatabase {
       public_delete_token: string | null;
       public_status: string | null;
       last_publish_attempt_at: string | null;
+      remote_tournament_id: string | null;
+      admin_token: string | null;
       chart_count: number;
       submitted_count: number;
       send_waiting_count: number;
@@ -897,6 +954,8 @@ export class AppDatabase {
         t.public_delete_token,
         t.public_status,
         t.last_publish_attempt_at,
+        t.remote_tournament_id,
+        t.admin_token,
         COUNT(DISTINCT tc.chart_id) AS chart_count,
         COUNT(DISTINCT CASE WHEN e.file_deleted = 0 THEN tc.chart_id END) AS submitted_count,
         COUNT(DISTINCT CASE WHEN e.file_deleted = 0 AND e.needs_send = 1 THEN tc.chart_id END) AS send_waiting_count,
@@ -939,6 +998,8 @@ export class AppDatabase {
       publicDeleteToken: base.public_delete_token,
       publicStatus: normalizeTournamentPublicationStatus(base.public_status),
       lastPublishAttemptAt: base.last_publish_attempt_at,
+      remoteTournamentId: base.remote_tournament_id,
+      adminToken: base.admin_token,
       lastSubmittedAt: base.last_submitted_at,
       charts,
     };
@@ -1035,10 +1096,11 @@ export class AppDatabase {
         difficulty: unknown;
         level: unknown;
         is_active: number;
+        notes?: unknown;
       }>({
         dbId,
         sql: `
-          SELECT chart_id, music_id, play_style, difficulty, level, is_active
+          SELECT chart_id, music_id, play_style, difficulty, level, is_active, notes
           FROM chart
           WHERE music_id = ?
             AND play_style = ?
@@ -1054,6 +1116,7 @@ export class AppDatabase {
         difficulty: normalizeDbText(row.difficulty) ?? '-',
         level: normalizeDbText(row.level) ?? '-',
         isActive: Number(row.is_active),
+        notes: normalizeChartNotes(row.notes),
       }));
     } finally {
       await this.client.close(dbId);
@@ -1063,12 +1126,15 @@ export class AppDatabase {
   private async getTournamentCharts(tournamentUuid: string): Promise<TournamentDetailChart[]> {
     const chartRows = await this.query<{
       chart_id: number;
+      remote_song_id: string | null;
+      rule_type: 'ex_score' | 'miss_count';
+      notes: number | null;
       update_seq: number | null;
       needs_send: number | null;
       file_deleted: number | null;
     }>(
       `
-      SELECT tc.chart_id, e.update_seq, e.needs_send, e.file_deleted
+      SELECT tc.chart_id, tc.remote_song_id, tc.rule_type, tc.notes, e.update_seq, e.needs_send, e.file_deleted
       FROM tournament_charts tc
       LEFT JOIN evidences e ON e.tournament_uuid = tc.tournament_uuid AND e.chart_id = tc.chart_id
       WHERE tc.tournament_uuid = ?
@@ -1082,7 +1148,7 @@ export class AppDatabase {
     }
 
     const toFallbackChart = (
-      row: { chart_id: number; update_seq: number | null; needs_send: number | null; file_deleted: number | null },
+      row: (typeof chartRows)[number],
       resolveIssue: 'MASTER_MISSING' | 'CHART_NOT_FOUND',
     ): TournamentDetailChart => {
       const chartId = Number(row.chart_id);
@@ -1091,6 +1157,9 @@ export class AppDatabase {
       const needsSend = Number(row.needs_send ?? 0) === 1;
       return {
         chartId,
+        remoteSongId: row.remote_song_id,
+        ruleType: row.rule_type,
+        notes: row.notes,
         title: `chart:${chartId}`,
         playStyle: '-',
         difficulty: '-',
@@ -1131,6 +1200,9 @@ export class AppDatabase {
       }
       return {
         chartId,
+        remoteSongId: row.remote_song_id,
+        ruleType: row.rule_type,
+        notes: row.notes,
         title: songMaster.title,
         playStyle: songMaster.playStyle,
         difficulty: songMaster.difficulty,

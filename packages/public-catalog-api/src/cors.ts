@@ -49,13 +49,14 @@ export function createVaryHeaders(): Headers {
 export function createCorsHeaders(
   allowedOrigin: string,
   allowedMethods: readonly string[] = ['POST', 'OPTIONS'],
+  allowedHeaders = 'content-type, x-public-catalog-delete-token',
 ): Headers {
   const headers = createVaryHeaders();
   appendVary(headers, 'Access-Control-Request-Method');
   appendVary(headers, 'Access-Control-Request-Headers');
   headers.set('Access-Control-Allow-Origin', allowedOrigin);
   headers.set('Access-Control-Allow-Methods', allowedMethods.join(', '));
-  headers.set('Access-Control-Allow-Headers', 'content-type, x-public-catalog-delete-token');
+  headers.set('Access-Control-Allow-Headers', allowedHeaders);
   headers.set('Access-Control-Max-Age', '86400');
   return headers;
 }

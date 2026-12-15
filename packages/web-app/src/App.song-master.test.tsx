@@ -9,7 +9,9 @@ import { App } from './App';
 import { AppServicesProvider } from './services/context';
 import type { AppServices } from './services/app-services';
 import { CURRENT_VERSION } from './version';
-import { IMPORT_CONFIRM_PATH } from './utils/payload-url';
+import { HOME_PATH, IMPORT_CONFIRM_PATH } from './utils/payload-url';
+import { buildScoreAttackAdminPath, buildScoreAttackResultsPath, scoreAttackAdminTokenKey } from './utils/score-attack-route';
+import type { CreateTournamentDraft } from './pages/create-tournament-draft';
 
 // Keep route assertions focused on App orchestration rather than child-page data loading.
 vi.mock('./pages/SettingsPage', () => ({
@@ -21,7 +23,18 @@ vi.mock('./pages/SettingsPage', () => ({
   ),
 }));
 vi.mock('./pages/PublicCatalogPage', () => ({ PublicCatalogPage: () => <div>catalog page</div> }));
-vi.mock('./pages/CreateTournamentPage', () => ({ CreateTournamentPage: () => <div>create page</div> }));
+vi.mock('./pages/CreateTournamentPage', () => ({ CreateTournamentPage: ({ draft, onDraftChange, onConfirmCreate, errorMessage }: {
+  draft: CreateTournamentDraft; onDraftChange: (updater: (draft: CreateTournamentDraft) => CreateTournamentDraft) => void;
+  onConfirmCreate: () => Promise<void>; errorMessage: string | null;
+}) => <div>create page
+  <button onClick={() => onDraftChange((current) => ({ ...current, onlineEnabled: true, name: 'Online', hashtag: 'ONLINE',
+    rows: [{ ...current.rows[0]!, selectedSong: { musicId: 1, title: 'Song', version: '31' }, selectedChartId: 101,
+      chartOptions: [{ chartId: 101, musicId: 1, playStyle: 'SP', difficulty: 'HYPER', level: '10', isActive: 1, notes: 1234 }] }],
+  }))}>prepare online</button>
+  <button onClick={() => onDraftChange((current) => ({ ...current, onlineEnabled: false }))}>use local</button>
+  <button onClick={() => void onConfirmCreate()}>confirm create</button>
+  <span>{draft.onlineEnabled ? 'online' : 'local'}</span>{errorMessage ? <p role="alert">{errorMessage}</p> : null}
+</div> }));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -49,14 +62,21 @@ function setup(hasCache = true) {
     getAppDbUserVersion: vi.fn(async () => 1),
     getAppDbFileSize: vi.fn(async () => 1),
     getAppDbIntegrityCheck: vi.fn(async () => 'ok'),
+    createTournament: vi.fn(async () => 'local-online-id'),
+    getTournamentDetail: vi.fn(async () => null),
   };
-  const services = { appDb, songMasterService: { updateIfNeeded }, publicCatalogClient: { isAvailable: () => false }, opfs: {} } as unknown as AppServices;
+  const scoreAttackClient = { isAvailable: vi.fn(() => true), createTournament: vi.fn(async () => ({
+    tournament: { id: 'remote-online-id', songs: [{ chartId: 101, id: 'remote-song', ruleType: 'ex_score', notes: 1234 }] },
+    adminToken: 'synthetic-token',
+  })) };
+  const services = { appDb, songMasterService: { updateIfNeeded }, publicCatalogClient: { isAvailable: () => false }, scoreAttackClient, opfs: {} } as unknown as AppServices;
   const mount = (webLockAcquired = false) => render(<AppServicesProvider services={services}><App webLockAcquired={webLockAcquired} /></AppServicesProvider>);
-  return { updateIfNeeded, appDb, mount, setReady: (value: boolean) => { ready = value; } };
+  return { updateIfNeeded, appDb, scoreAttackClient, mount, setReady: (value: boolean) => { ready = value; } };
 }
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
   localStorage.clear();
   localStorage.setItem('seen_version', CURRENT_VERSION);
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
@@ -72,6 +92,94 @@ async function openSettings() {
   fireEvent.click(screen.getByRole('button', { name: 'global-settings-menu' }));
   fireEvent.click(await screen.findByRole('menuitem', { name: '設定' }));
 }
+
+describe('App Score Attack route foundations', () => {
+  it('creates online through API then DB, shows credentials and clears the dialog on close', async () => {
+    const fixture = setup();
+    fixture.mount(true);
+    await waitFor(() => expect(fixture.updateIfNeeded).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'スコアタアクション' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'スコアタを作成' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'prepare online' }));
+    fireEvent.click(screen.getByRole('button', { name: 'confirm create' }));
+    expect(await screen.findByRole('dialog', { name: 'オンライン集計を開始しました。' })).toBeTruthy();
+    expect(fixture.scoreAttackClient.createTournament).toHaveBeenCalledTimes(1);
+    expect(fixture.appDb.createTournament).toHaveBeenCalledWith(expect.objectContaining({ remoteTournamentId: 'remote-online-id', adminToken: 'synthetic-token' }));
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'オンライン集計を開始しました。' })).toBeNull());
+    expect(screen.queryByDisplayValue('synthetic-token')).toBeNull();
+    expect(fixture.appDb.getTournamentDetail).toHaveBeenCalledWith('local-online-id');
+  });
+
+  it('shows API errors without local persistence and keeps OFF creation free of online API/dialogs', async () => {
+    const fixture = setup();
+    fixture.scoreAttackClient.createTournament.mockRejectedValue(new Error('offline'));
+    fixture.mount(true);
+    await waitFor(() => expect(fixture.updateIfNeeded).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'スコアタアクション' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'スコアタを作成' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'prepare online' }));
+    fireEvent.click(screen.getByRole('button', { name: 'confirm create' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(fixture.appDb.createTournament).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'use local' }));
+    fireEvent.click(screen.getByRole('button', { name: 'confirm create' }));
+    await waitFor(() => expect(fixture.appDb.createTournament).toHaveBeenCalledTimes(1));
+    expect(fixture.appDb.createTournament).toHaveBeenCalledWith(expect.not.objectContaining({ remoteTournamentId: expect.anything() }));
+    expect(fixture.scoreAttackClient.createTournament).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('opens admin safely, keeps credentials through remount and returns home', async () => {
+    window.history.replaceState(null, '', `${buildScoreAttackAdminPath('cup')}#token=sample-admin`);
+    const fixture = setup();
+    fixture.mount(true);
+    expect(window.location.hash).toBe('');
+    expect(sessionStorage.getItem(scoreAttackAdminTokenKey('cup'))).toBe('sample-admin');
+    expect(await screen.findByRole('heading', { name: '主催者管理' })).toBeTruthy();
+    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+    cleanup();
+    fixture.mount(true);
+    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    await waitFor(() => expect(window.location.pathname).toBe(HOME_PATH));
+    expect(screen.queryByRole('heading', { name: '主催者管理' })).toBeNull();
+  });
+
+  it('handles results/admin popstate and hash transitions without changing legacy navigation', async () => {
+    const fixture = setup();
+    fixture.mount(true);
+    await waitFor(() => expect(fixture.updateIfNeeded).toHaveBeenCalled());
+    act(() => {
+      window.history.pushState(null, '', buildScoreAttackResultsPath('cup'));
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await screen.findByRole('heading', { name: '結果発表' })).toBeTruthy();
+    act(() => {
+      window.history.pushState(null, '', buildScoreAttackAdminPath('cup'));
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await screen.findByText('主催者用リンクから開き直してください。ブラウザーの一時保存を許可する必要があります。')).toBeTruthy();
+    act(() => {
+      window.history.replaceState(null, '', `${buildScoreAttackAdminPath('cup')}#token=new-sample`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(window.location.hash).toBe('');
+    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+    act(() => {
+      window.history.pushState(null, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await screen.findByRole('button', { name: 'global-settings-menu' })).toBeTruthy();
+  });
+
+  it('opens results directly without an admin token', async () => {
+    window.history.replaceState(null, '', buildScoreAttackResultsPath('cup'));
+    setup().mount(true);
+    expect(await screen.findByRole('heading', { name: '結果発表' })).toBeTruthy();
+    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+  });
+});
 
 describe('App song master automation', () => {
   it('shows initial download, enables creation after success, and notifies once', async () => {
