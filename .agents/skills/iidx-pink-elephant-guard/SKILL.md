@@ -5,7 +5,7 @@ description: IIDX Score Attack Managerの完成文書やUI文言で、会話中�
 
 # IIDX Pink Elephant Guard
 
-現在確定した契約だけで自立する完成物へ整える。[AGENTS.md](../../../AGENTS.md)と今回のIssue・仕様を適用する。
+現在確定した契約だけで自立する完成物へ整える。[AGENTS.md のスコープ原則](../../../AGENTS.md#scope-and-proportionality)と今回のIssue・仕様を適用する。
 
 ## 適用場面
 

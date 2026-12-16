@@ -22,3 +22,6 @@ coverage/
 .tmp_pytest/
 .tmp_pytest_base/
 .tmp_codex/
+
+# Local OCR images and measurement reports
+tmp/ocr-samples/
