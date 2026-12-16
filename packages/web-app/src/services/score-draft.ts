@@ -1,10 +1,12 @@
 import { sha256Hex, validateSubmissionBounds } from '@iidx/shared';
-import type { ScoreAttackSubmissionPayload, ScoreAttackSubmissionStatus } from '@iidx/shared';
+import type { ScoreAttackSubmissionPayload, ScoreAttackSubmissionStatus, ScoreAttackVerificationTier } from '@iidx/shared';
 import type { AppDatabase, OpfsStorage } from '@iidx/db';
 import { toSafeArrayBuffer } from '../utils/image';
 
 export interface ScoreDraft {
   version: 1;
+  verificationTier?: ScoreAttackVerificationTier;
+  verificationReason?: string;
   revision: string;
   remoteTournamentId: string;
   evidenceSha256: string;
@@ -38,7 +40,7 @@ function isDraft(value: unknown): value is ScoreDraft {
     && [undefined, null, 'AC', 'INF'].includes(p.playEnv)
     && [undefined, null, '正規', 'MIRROR', 'RANDOM', 'R-RANDOM', 'S-RANDOM', 'FLIP', 'UNKNOWN'].includes(p.playOption)
     && (p.ocrToken === undefined || typeof p.ocrToken === 'string')
-    && validateSubmissionBounds(p).ok;
+    && (p.exScore === null ? p.missCount == null && p.ocrExScore == null && p.ocrMissCount == null && p.pgreat == null && p.great == null && p.bad == null && p.poor == null && !p.ocrToken : validateSubmissionBounds({ ...p, exScore: p.exScore }).ok);
 }
 
 function pack(draft: ScoreDraft, image: Uint8Array): Uint8Array {
@@ -57,6 +59,16 @@ function unpack(bytes: Uint8Array): SavedScoreDraft {
   if (!isDraft(draft)) throw new Error('Invalid draft');
   const image = bytes.slice(4 + headerLength);
   if (sha256Hex(image) !== draft.imageSha256) throw new Error('Invalid draft image');
+  if (!draft.verificationTier) {
+    draft.verificationTier = draft.payload.ocrStatus === 'verified' && draft.payload.ocrToken && !draft.payload.isManualEdited ? 'auto_approved' : 'needs_review_manual_input';
+  }
+  if (!['auto_approved', 'needs_review_with_defaults', 'needs_review_manual_input'].includes(draft.verificationTier)) throw new Error('Invalid verification tier');
+  if (draft.verificationTier === 'needs_review_manual_input') {
+    draft.payload = { ...draft.payload, exScore: null, missCount: null, ocrExScore: null, ocrMissCount: null,
+      pgreat: null, great: null, bad: null, poor: null, isManualEdited: false,
+      ocrStatus: draft.payload.ocrStatus === 'verified' ? 'mismatch' : draft.payload.ocrStatus };
+    delete draft.payload.ocrToken;
+  }
   return { draft, bytes: image, image: new Blob([toSafeArrayBuffer(image)], { type: draft.mimeType }) };
 }
 

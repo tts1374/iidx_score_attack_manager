@@ -77,6 +77,31 @@ async function body(response: Response): Promise<Record<string, unknown>> {
 }
 
 describe('score attack OCR handler', () => {
+  it.each(['recover', 'mismatch', '503', 'timeout'] as const)('rereads one mismatch with an unchanged prompt: %s', async mode => {
+    const first = { ...EXTRACTION, exScore: 189 };
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(gemini(first));
+    if (mode === 'timeout') fetchImpl.mockRejectedValueOnce(new DOMException('timeout', 'TimeoutError'));
+    else fetchImpl.mockResolvedValueOnce(mode === '503' ? new Response('', { status: 503 }) : gemini(mode === 'recover' ? EXTRACTION : { ...first, exScore: 188 }));
+    const result = await body(await run(multipart(), fetchImpl));
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const requests = fetchImpl.mock.calls.map(call => JSON.parse(String(call[1]!.body)));
+    expect(requests[0].generationConfig.temperature).toBe(0);
+    expect(requests[1].generationConfig.temperature).toBe(0.2);
+    expect(requests[1].contents).toEqual(requests[0].contents);
+    expect(requests[1].systemInstruction).toEqual(requests[0].systemInstruction);
+    expect(result.ocrStatus).toBe(mode === 'recover' ? 'verified' : 'mismatch');
+    expect((result.extracted as OcrExtractedData).exScore).toBe(mode === 'recover' ? 190 : 189);
+  });
+  it.each(['exScore', 'missCount'] as const)('does not reread missing %s', async field => {
+    const fetchImpl = provider({ ...EXTRACTION, [field]: null });
+    expect((await body(await run(multipart(), fetchImpl))).ocrStatus).toBe('mismatch');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+  it('never verifies low confidence arithmetic', async () => {
+    const result = await body(await run(multipart(), provider({ ...EXTRACTION, confidence: 'low' })));
+    expect(result.ocrStatus).toBe('mismatch');
+    expect(result.ocrToken).toBeUndefined();
+  });
   it.each([
     { name: 'WebP without notes', bytes: WEBP, mime: 'image/webp' },
     { name: 'JPEG with notes', bytes: JPEG, mime: 'image/jpeg', notes: '100' },

@@ -13,7 +13,7 @@ export function buildScoreShareText(
   const songs = charts.map(chart => {
     const header = `${chart.title} [${chart.playStyle}${difficultyShort[chart.difficulty] ?? chart.difficulty} ☆${chart.level}]`;
     const payload = drafts[chart.chartId]?.draft.payload;
-    if (!payload) return header;
+    if (!payload || payload.exScore === null) return header;
     const max = calculateMaxDiff(payload.exScore, chart.notes);
     const aaa = calculateAaaDiff(payload.exScore, chart.notes);
     const refs = max == null || aaa == null ? '' : ` (MAX${max > 0 ? '+' : max === 0 ? '-' : ''}${max} / AAA${aaa >= 0 ? '+' : ''}${aaa})`;

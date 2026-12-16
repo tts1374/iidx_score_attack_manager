@@ -14,7 +14,7 @@ export interface EncodedWebpImageResult extends EncodedImageResult {
 
 export async function reencodeImageToWebp(
   file: File | Blob,
-  { maxLongEdge = 1080, quality = 0.82, jpegFallbackQuality = 0.85 }: {
+  { maxLongEdge = 1440, quality = 0.85, jpegFallbackQuality = 0.85 }: {
     maxLongEdge?: number;
     quality?: number;
     jpegFallbackQuality?: number;

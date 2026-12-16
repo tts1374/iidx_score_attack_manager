@@ -12,6 +12,7 @@ import {
   AccordionSummary,
   Alert,
   Box,
+  Chip,
   Button,
   Dialog,
   DialogActions,
@@ -659,7 +660,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
   const [onlineBusy, setOnlineBusy] = React.useState(false);
   const onlineLock = React.useRef(false);
   const [onlineNotice, setOnlineNotice] = React.useState<string | null>(null);
-  const [onlineComplete, setOnlineComplete] = React.useState<{ count: number; approved: number; needsReview: number } | null>(null);
+  const [onlineComplete, setOnlineComplete] = React.useState<{ count: number; approved: number; needsReview: number; imageOnly: number } | null>(null);
   const [needsSendOverrides, setNeedsSendOverrides] = React.useState<Record<number, boolean>>({});
   const [chartSubmitLocked, setChartSubmitLocked] = React.useState(false);
   const [footerSubmitLocked, setFooterSubmitLocked] = React.useState(false);
@@ -860,12 +861,9 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
   const onlineLabel = onlineBusy ? t('score_attack.submission.submitting')
     : onlinePendingCharts.length > 0 ? t('score_attack.batch.submit_pending', { count: onlinePendingCharts.length })
     : t('score_attack.batch.resubmit');
-  const onlineSummary = t('score_attack.batch.summary', {
-    pending: onlinePendingCharts.length,
-    approved: Object.values(scoreDrafts).filter(saved => saved.draft.submissionStatus === 'approved').length,
-    needsReview: Object.values(scoreDrafts).filter(saved => saved.draft.submissionStatus === 'needs_review').length,
-    rejected: Object.values(scoreDrafts).filter(saved => saved.draft.submissionStatus === 'rejected').length,
-  });
+  const onlineTargets = onlinePendingCharts.length ? onlinePendingCharts : localSavedCharts;
+  const autoCount = onlineTargets.filter(chart => scoreDrafts[chart.chartId]?.draft.verificationTier === 'auto_approved').length;
+  const onlineSummary = t('score_attack.tiers.send_summary', { count: onlineTargets.length, auto: autoCount, review: onlineTargets.length - autoCount });
 
   const submitOnline = async () => {
     if (!online || onlineLock.current || draftsLoading) return;
@@ -875,6 +873,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
     let count = 0;
     let approved = 0;
     let needsReview = 0;
+    let imageOnly = 0;
     let failed = 0;
     let closed = false;
     try {
@@ -886,8 +885,8 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
       for (const chart of localSavedCharts) {
         const saved = await draftStore.load(props.detail.tournamentUuid, chart.chartId, props.detail.remoteTournamentId!);
         if (!saved || !saved.draft.payload.djName.trim()
-          || !validateSubmissionBounds({ ...saved.draft.payload, notes: chart.notes ?? null }).ok
-          || (chart.ruleType === 'miss_count' && saved.draft.payload.missCount == null)) {
+          || (saved.draft.payload.exScore !== null && !validateSubmissionBounds({ ...saved.draft.payload, exScore: saved.draft.payload.exScore, notes: chart.notes ?? null }).ok)
+          || (chart.ruleType === 'miss_count' && saved.draft.payload.exScore !== null && saved.draft.payload.missCount == null)) {
           setOnlineNotice(t('score_attack.batch.draft_required', { title: chart.title }));
           return;
         }
@@ -925,12 +924,13 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
           count += 1;
           if (result.submission.status === 'approved') approved += 1;
           if (result.submission.status === 'needs_review') needsReview += 1;
+          if (saved.draft.payload.exScore === null) imageOnly += 1;
         } catch (cause) {
           failed += 1;
           if (cause instanceof ScoreAttackClientError && cause.status === 403) { closed = true; break; }
         }
       }
-      if (count) setOnlineComplete({ count, approved, needsReview });
+      if (count) setOnlineComplete({ count, approved, needsReview, imageOnly });
       if (failed) setOnlineNotice(t(closed ? 'score_attack.submission.closed' : 'score_attack.batch.partial_failed', { count: failed }));
     } catch {
       setOnlineNotice(t('score_attack.error.submit_failed'));
@@ -1602,7 +1602,10 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
                   statusAnimationToken={statusFadeTokens[chart.chartId]}
                   statusTestId="tournament-detail-chart-status-label"
                   metaTestId="tournament-detail-chart-meta-line"
-                  note={chartStatus.errorText}
+                  note={online && scoreDrafts[chart.chartId] ? <>{chartStatus.errorText}{online && scoreDrafts[chart.chartId] ? <Box component="span" sx={{ p: 1, color: scoreDrafts[chart.chartId]!.draft.verificationTier === 'auto_approved' ? 'success.main' : scoreDrafts[chart.chartId]!.draft.verificationTier === 'needs_review_with_defaults' ? 'warning.main' : 'error.main' }}>
+                  <Chip component="span" size="small" color={scoreDrafts[chart.chartId]!.draft.verificationTier === 'auto_approved' ? 'success' : scoreDrafts[chart.chartId]!.draft.verificationTier === 'needs_review_with_defaults' ? 'warning' : 'error'} label={t(`score_attack.tiers.${scoreDrafts[chart.chartId]!.draft.verificationTier ?? 'needs_review_manual_input'}.detail`)} />
+                  <Typography component="span" display="block" variant="body2">{scoreDrafts[chart.chartId]!.draft.payload.exScore === null ? t('score_attack.tiers.image_only') : t(scoreDrafts[chart.chartId]!.draft.verificationTier === 'needs_review_with_defaults' ? 'score_attack.tiers.values_defaults' : 'score_attack.tiers.values', { exScore: scoreDrafts[chart.chartId]!.draft.payload.exScore, missCount: scoreDrafts[chart.chartId]!.draft.payload.missCount ?? '—' })}</Typography>
+                </Box> : null} </> : chartStatus.errorText}
                   noteClassName="chartResolveIssue"
                   className={chartHasIssue ? 'chartListItemError' : undefined}
                   variant="detail"
@@ -1935,7 +1938,9 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
       <Dialog open={onlineComplete !== null} onClose={() => setOnlineComplete(null)} fullWidth maxWidth="sm"
         data-testid="tournament-detail-online-complete">
         <DialogTitle>{t('score_attack.submission.submitted')}</DialogTitle>
-        <DialogContent><Typography>{t('score_attack.batch.completed', onlineComplete ?? { count: 0, approved: 0, needsReview: 0 })}</Typography></DialogContent>
+        <DialogContent><Typography>{t('score_attack.batch.completed', onlineComplete ?? { count: 0, approved: 0, needsReview: 0 })}</Typography>
+          {onlineComplete?.imageOnly ? <Typography>{t('score_attack.tiers.image_only_count', { count: onlineComplete.imageOnly })}</Typography> : null}
+        </DialogContent>
         <DialogActions>
           <Button href={online ? buildScoreAttackResultsPath(props.detail.remoteTournamentId!) : undefined}>{t('score_attack.batch.view_results')}</Button>
           <Button onClick={() => setOnlineComplete(null)}>{t('common.close')}</Button>

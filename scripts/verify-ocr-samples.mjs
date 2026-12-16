@@ -10,8 +10,8 @@ import { setTimeout as waitMs } from 'node:timers/promises';
 const runFile = promisify(execFile);
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const DEFAULT_OCR_TIMEOUT_MS = 12000;
-export const DEFAULT_MAX_LONG_EDGE_PX = 1080;
-export const DEFAULT_WEBP_QUALITY = 82;
+export const DEFAULT_MAX_LONG_EDGE_PX = 1440;
+export const DEFAULT_WEBP_QUALITY = 85;
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export const OCR_SYSTEM_INSTRUCTION = `You are an OCR extraction engine specialized in beatmania IIDX result screens
 (both Arcade smartphone photos and beatmania IIDX INFINITAS screenshots/photos).
@@ -304,8 +304,8 @@ export const HELP = `Usage: node scripts/verify-ocr-samples.mjs [options]
   --timeout-ms <n>       Per-attempt request timeout (default: 12000)
   --retry-503 <0..5>     Retry only HTTP 503 (default: 1); 0 disables retries
   --delay-ms <n>         Wait between samples, integer >=0 (default: 0)
-  --max-edge <n>         Maximum long edge (default: 1080), never upscale
-  --quality <1..100>     WebP quality (default: 82)
+  --max-edge <n>         Maximum long edge (default: 1440), never upscale
+  --quality <1..100>     WebP quality (default: 85)
   --no-compress         Send original PNG/JPEG/WebP for debugging
   --env-file <path>     Key fallback (default: packages/public-catalog-api/.dev.vars)
   --out-json <path>     Write UTF-8 JSON report

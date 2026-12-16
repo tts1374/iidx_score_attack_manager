@@ -16,7 +16,8 @@ function submissionInput(value: unknown): ScoreAttackSubmissionPayload {
   if (typeof p.djName !== 'string' || Array.from(p.djName.trim()).length < 1 || Array.from(p.djName.trim()).length > 12) invalid('djName must contain 1 to 12 characters');
   if (p.playEnv != null && p.playEnv !== 'AC' && p.playEnv !== 'INF') invalid('Invalid playEnv');
   if (p.playOption != null && !['正規', 'MIRROR', 'RANDOM', 'R-RANDOM', 'S-RANDOM', 'FLIP', 'UNKNOWN'].includes(p.playOption as string)) invalid('Invalid playOption');
-  nonnegative(p.exScore, 'exScore');
+  if (p.exScore !== null) nonnegative(p.exScore, 'exScore');
+  if (p.exScore === null && p.ocrStatus === 'verified') invalid('An unconfirmed score cannot be verified');
   for (const key of ['missCount', 'pgreat', 'great', 'bad', 'poor', 'ocrExScore', 'ocrMissCount']) {
     if (p[key] != null) nonnegative(p[key], key);
   }
@@ -48,10 +49,11 @@ export async function submitScore(
   const song = tournament.songs.find((song) => song.id === p.songId);
   if (!song) throw new ScoreAttackRequestError(404, 'NOT_FOUND', 'Song not found in tournament.');
   const missCount = p.missCount ?? null;
-  checkBounds(p.exScore, missCount, song);
+  if (p.exScore !== null) checkBounds(p.exScore, missCount, song);
+  else if (missCount !== null || p.ocrExScore != null || p.ocrMissCount != null || p.pgreat != null || p.great != null || p.bad != null || p.poor != null) invalid('Image-only submissions must have empty scores');
   const { bucket, secret } = evidenceConfig(env);
   const imageSha256 = await sha256Hex(bytes);
-  const ocrVerified = !p.isManualEdited && p.ocrStatus === 'verified' && typeof p.ocrToken === 'string'
+  const ocrVerified = p.exScore !== null && !p.isManualEdited && p.ocrStatus === 'verified' && typeof p.ocrToken === 'string'
     && (await verifyOcrToken(p.ocrToken, { imageSha256, exScore: p.exScore, missCount }, secret, { nowMs: now.getTime() })).ok;
   // Never overwrite another in-flight upload (or delete its evidence on D1 rollback).
   // Retain the timestamp key format, advancing by 1 ms on a conditional-put collision.
@@ -83,8 +85,8 @@ export async function submitScore(
     else void deletion;
   }
   const s = toSubmission(result.submission);
-  const maxDiff = calculateMaxDiff(s.exScore, song.notes);
-  const aaaDiff = calculateAaaDiff(s.exScore, song.notes);
+  const maxDiff = s.exScore === null ? null : calculateMaxDiff(s.exScore, song.notes);
+  const aaaDiff = s.exScore === null ? null : calculateAaaDiff(s.exScore, song.notes);
   const diffShort = { BEGINNER: 'B', NORMAL: 'N', HYPER: 'H', ANOTHER: 'A', LEGGENDARIA: 'L' }[song.difficulty];
   return {
     status: result.isUpdated ? 200 : 201,
@@ -94,7 +96,7 @@ export async function submitScore(
         status: s.status, ocrVerified: s.ocrVerified, imageUrl: s.imageUrl, updatedAt: s.updatedAt, isUpdated: result.isUpdated },
       sharePayload: { hashtag: tournament.record.hashtag,
         songTitle: `${song.title} (${song.playStyle}${diffShort} ☆${song.level})`,
-        scoreText: song.ruleType === 'miss_count' ? `MISS COUNT ${s.missCount} / EX SCORE ${s.exScore}`
+        scoreText: s.exScore === null ? '要検証（主催者確認待ち）' : song.ruleType === 'miss_count' ? `MISS COUNT ${s.missCount} / EX SCORE ${s.exScore}`
           : `EX SCORE ${s.exScore}${maxDiff === null || aaaDiff === null ? '' : ` (MAX${signed(maxDiff)} / AAA${signed(aaaDiff)})`}`,
         resultUrl: `/tournaments/${tournament.record.id}/results` },
     },
@@ -110,7 +112,8 @@ export function reviewInput(value: unknown, previous: StoredSubmission, song: Sc
   if (p.reviewNote !== undefined && (typeof p.reviewNote !== 'string' || Array.from(p.reviewNote).length > 200)) invalid('reviewNote exceeds 200 characters');
   const exScore = p.exScore === undefined ? previous.exScore : p.exScore as number;
   const missCount = p.missCount === undefined ? previous.missCount : p.missCount as number | null;
-  checkBounds(exScore, missCount, song);
+  if (p.status === 'approved' && exScore === null) invalid('A score is required for approval');
+  if (exScore !== null) checkBounds(exScore, missCount, song);
   return p as unknown as ScoreAttackSubmissionReviewRequest;
 }
 

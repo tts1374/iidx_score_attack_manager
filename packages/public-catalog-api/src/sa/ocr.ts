@@ -1,5 +1,5 @@
 import {
-  validateSubmissionBounds,
+  validateSubmissionBounds, classifyScoreAttackOcrTier,
   verifyOcrNumbers,
   type OcrExtractedData,
   type OcrResult,
@@ -310,13 +310,13 @@ export async function handleScoreAttackOcrRequest(
     }
     const config = parseScoreAttackConfig(env);
     try {
-      const requestGemini = () => (options.fetchImpl ?? fetch)(
+      const requestGemini = (temperature = 0) => (options.fetchImpl ?? fetch)(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent`,
         { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiApiKey },
           signal: AbortSignal.timeout(config.ocrTimeoutMs),
           body: JSON.stringify({ systemInstruction: { parts: [{ text: OCR_SYSTEM_INSTRUCTION }] },
             contents: [{ role: 'user', parts: [{ text: OCR_USER_PROMPT }, { inlineData: { mimeType: image.type, data: base64(bytes) } }] }],
-            generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: OCR_RESPONSE_SCHEMA } }) },
+            generationConfig: { temperature, responseMimeType: 'application/json', responseSchema: OCR_RESPONSE_SCHEMA } }) },
       );
       let response = await requestGemini();
       if (response.status === 503) {
@@ -332,15 +332,28 @@ export async function handleScoreAttackOcrRequest(
       const verification = verifyOcrNumbers({ exScore: extracted.exScore, missCount: extracted.missCount, ...extracted.judge });
       const withinNotesLimit = nonnegativeInteger(extracted.exScore)
         && validateSubmissionBounds({ exScore: extracted.exScore, missCount: extracted.missCount, notes }).ok;
-      const verified = verification.verified && withinNotesLimit;
       const checks = { exScoreFormulaMatch: verification.exScoreFormulaMatch, missCountFormulaMatch: verification.missCountFormulaMatch, withinNotesLimit };
+      const verified = classifyScoreAttackOcrTier({ ocrStatus: 'verified', verified: true, extracted, checks }) === 'auto_approved';
       if (verified && extracted.exScore !== null && extracted.missCount !== null) {
         const ocrToken = await signOcrToken({ imageSha256: await sha256Hex(bytes), exScore: extracted.exScore, missCount: extracted.missCount },
           config.ocrSigningSecret, { nowMs: (options.nowMs ?? Date.now)() });
         const body: OcrResult = { ocrStatus: 'verified', verified: true, extracted, checks, ocrToken };
         return respond(200, body);
       }
-      const body: OcrResult = { ocrStatus: 'mismatch', verified: false, extracted, checks };
+      const first: OcrResult = { ocrStatus: 'mismatch', verified: false, extracted, checks };
+      const body = await retryOnMismatch(first, async () => {
+        const retry = await requestGemini(0.2);
+        if (!retry.ok) { await retry.body?.cancel(); throw new Error('Reread unavailable'); }
+        const extracted = providerExtraction(await retry.json());
+        const arithmetic = verifyOcrNumbers({ exScore: extracted.exScore, missCount: extracted.missCount, ...extracted.judge });
+        const withinNotesLimit = nonnegativeInteger(extracted.exScore)
+          && validateSubmissionBounds({ exScore: extracted.exScore, missCount: extracted.missCount, notes }).ok;
+        const verified = arithmetic.verified && withinNotesLimit && extracted.confidence !== 'low';
+        const checks = { exScoreFormulaMatch: arithmetic.exScoreFormulaMatch, missCountFormulaMatch: arithmetic.missCountFormulaMatch, withinNotesLimit };
+        if (!verified || extracted.exScore === null || extracted.missCount === null) return { ocrStatus: 'mismatch', verified: false, extracted, checks };
+        const ocrToken = await signOcrToken({ imageSha256: await sha256Hex(bytes), exScore: extracted.exScore, missCount: extracted.missCount }, config.ocrSigningSecret, { nowMs: (options.nowMs ?? Date.now)() });
+        return { ocrStatus: 'verified', verified: true, extracted, checks, ocrToken };
+      });
       return respond(200, body);
     } catch (cause) {
       return failure(record(cause) && (cause.name === 'TimeoutError' || cause.name === 'AbortError'));
@@ -348,4 +361,13 @@ export async function handleScoreAttackOcrRequest(
   } catch {
     return failure();
   }
+}
+
+/** Retry policy is independent of provider transport and never modifies the first result. */
+export async function retryOnMismatch(first: OcrResult, read: () => Promise<OcrResult>): Promise<OcrResult> {
+  if (first.ocrStatus !== 'mismatch' || first.extracted.exScore === null || first.extracted.missCount === null) return first;
+  try {
+    const next = await read();
+    return next.ocrStatus === 'verified' && next.verified && next.extracted.confidence !== 'low' ? next : first;
+  } catch { return first; }
 }

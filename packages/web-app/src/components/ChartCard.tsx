@@ -13,7 +13,7 @@ interface ChartCardProps {
   level: string;
   status?: ChartCardStatus | undefined;
   actions?: React.ReactNode | undefined;
-  note?: string | null | undefined;
+  note?: React.ReactNode | undefined;
   noteClassName?: string | undefined;
   className?: string | undefined;
   titleClassName?: string | undefined;

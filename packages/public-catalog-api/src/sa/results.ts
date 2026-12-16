@@ -5,7 +5,7 @@ import {
 import type { StoredScoreAttackTournament, StoredSubmission } from './repository.js';
 
 export async function buildResults(tournament: StoredScoreAttackTournament, submissions: StoredSubmission[]): Promise<RankingResponse> {
-  const approved = submissions.filter((s) => s.status === 'approved');
+  const approved = submissions.filter((s): s is StoredSubmission & { exScore: number } => s.status === 'approved' && s.exScore !== null);
   const songs = [...tournament.songs].sort((a, b) => a.songOrder - b.songOrder);
   const ranks = new Map<string, number>();
   const songRankings: RankingResponse['songRankings'] = songs.map((song) => {
@@ -34,7 +34,7 @@ export async function buildResults(tournament: StoredScoreAttackTournament, subm
         maxScore: calculateMaxScore(song.notes), aaaThreshold: calculateAaaThreshold(song.notes) }, entries,
     };
   });
-  const grouped = new Map<string, StoredSubmission[]>();
+  const grouped = new Map<string, (StoredSubmission & { exScore: number })[]>();
   for (const s of approved) {
     if (!ranks.has(s.id)) continue;
     const group = grouped.get(s.browserId) ?? [];

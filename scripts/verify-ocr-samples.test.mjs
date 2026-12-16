@@ -67,8 +67,8 @@ const options = (fetchImpl) => ({ apiKey: secret, fetchImpl });
 test('exported constants, schema and disambiguation contract', () => {
   assert.equal(DEFAULT_GEMINI_MODEL, 'gemini-3.5-flash-lite');
   assert.equal(DEFAULT_OCR_TIMEOUT_MS, 12000);
-  assert.equal(DEFAULT_MAX_LONG_EDGE_PX, 1080);
-  assert.equal(DEFAULT_WEBP_QUALITY, 82);
+  assert.equal(DEFAULT_MAX_LONG_EDGE_PX, 1440);
+  assert.equal(DEFAULT_WEBP_QUALITY, 85);
   for (const text of ['1P / 2P LAYOUT MIRRORING', 'CURRENT SCORE vs BEST SCORE', 'IGNORE RIVAL LIST & RIVAL TOP', 'JUDGE BREAKDOWN', 'PLAY OPTION DETECTION', 'UNREADABLE / MISSING VALUES']) assert.ok(OCR_SYSTEM_INSTRUCTION.includes(text));
   assert.equal((OCR_SYSTEM_INSTRUCTION.match(/^\d\. /gm) ?? []).length, 6);
   for (const text of ['Both first and second rows are printed GREAT, not PGREAT', 'NEVER set pgreat to null',
@@ -285,12 +285,12 @@ test('backend discovery fallback and readable absence error; conversion errors o
   });
 });
 
-test('image smoke: real WebP, <=1080px, preserved aspect, no upscale, adjustable settings', async (t) => temporary(async (dir) => {
+test('image smoke: real WebP, <=1440px, preserved aspect, no upscale, adjustable settings', async (t) => temporary(async (dir) => {
   const backend = await detectImageBackend();
   t.diagnostic(`WebP backend: ${backend}`);
-  for (const [width, height, edge] of [[2160, 1440, 1080], [40, 20, 1080], [60, 120, 30]]) {
+  for (const [width, height, edge] of [[2160, 1440, 1440], [40, 20, 1440], [60, 120, 30]]) {
     const file = join(dir, `${width}.png`); await writeFile(file, png(width, height));
-    const converted = await prepareImage(file, { backend, maxLongEdge: edge, quality: 82 });
+    const converted = await prepareImage(file, { backend, maxLongEdge: edge, quality: 85 });
     assert.equal(converted.mimeType, 'image/webp'); assert.equal(converted.backend, backend);
     assert.equal(converted.byteLength, converted.bytes.length);
     const [w, h] = webpSize(converted.bytes);

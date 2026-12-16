@@ -1,7 +1,7 @@
 import React from 'react';
-import { Alert, Button, Chip, CircularProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, CircularProgress, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { sha256Hex, validateSubmissionBounds } from '@iidx/shared';
+import { sha256Hex, classifyScoreAttackOcrTier } from '@iidx/shared';
 import type { ScoreAttackOcrStatus, ScoreAttackPlayEnv, ScoreAttackPlayOption, ScoreAttackSubmissionPayload } from '@iidx/shared';
 import type { TournamentDetailChart, TournamentDetailItem } from '@iidx/db';
 import { useAppServices } from '../services/context';
@@ -20,6 +20,7 @@ interface Props {
   chart: TournamentDetailChart;
   selection: SelectedScoreImage | null | undefined;
   busy: boolean;
+  onPickImage: () => void;
   onSaved: () => Promise<void> | void;
 }
 
@@ -32,26 +33,28 @@ function clearToken(payload: DraftPayload): DraftPayload {
   return copy;
 }
 
-export function ScoreDraftForm({ detail, chart, selection, busy, onSaved }: Props): JSX.Element {
+export function ScoreDraftForm({ detail, chart, selection, busy, onSaved, onPickImage }: Props): JSX.Element {
   const { t } = useTranslation();
   const { appDb, opfs, scoreAttackClient } = useAppServices();
   const store = React.useMemo(() => new ScoreDraftStore(appDb, opfs), [appDb, opfs]);
   const [image, setImage] = React.useState<SelectedScoreImage | null>(null);
   const [payload, setPayload] = React.useState<DraftPayload>(emptyPayload);
-  const [exScore, setExScore] = React.useState('');
-  const [missCount, setMissCount] = React.useState('');
+  const [tier, setTier] = React.useState<import('@iidx/shared').ScoreAttackVerificationTier>('needs_review_manual_input');
+  const [reason, setReason] = React.useState('failed');
+  const [retryAnchor, setRetryAnchor] = React.useState<HTMLElement | null>(null);
+
   const [reading, setReading] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const readGeneration = React.useRef(0);
   const saveLock = React.useRef(false);
-  const verified = payload.ocrStatus === 'verified' && !!payload.ocrToken && !payload.isManualEdited;
 
   const readImage = React.useCallback(async (selected: SelectedScoreImage) => {
     const generation = ++readGeneration.current;
     setError(null);
-    setPayload(current => ({ ...clearToken(current), ocrStatus: 'manual' }));
+    setPayload(current => ({ ...clearToken(current), exScore: null, missCount: null, ocrExScore: null, ocrMissCount: null, pgreat: null, great: null, bad: null, poor: null, ocrStatus: 'failed' }));
+    setTier('needs_review_manual_input');
     if (!scoreAttackClient.isAvailable()) {
       setReading(false);
       return;
@@ -65,13 +68,17 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved }: Prop
         ...(chart.notes != null ? { notes: chart.notes } : {}),
       });
       if (generation !== readGeneration.current) return;
-      if ('extracted' in result) {
+      const tier = classifyScoreAttackOcrTier({ ...result, ruleType: chart.ruleType ?? 'ex_score' });
+      setTier(tier);
+      setReason(result.ocrStatus === 'rate_limited' ? 'busy' : !('extracted' in result) ? 'failed'
+        : !result.checks.withinNotesLimit ? 'bounds' : result.extracted.confidence === 'low' ? 'uncertain'
+        : !result.checks.exScoreFormulaMatch ? 'score' : 'miss');
+      if ('extracted' in result && tier !== 'needs_review_manual_input') {
         const { extracted } = result;
-        setExScore(extracted.exScore == null ? '' : String(extracted.exScore));
-        setMissCount(extracted.missCount == null ? '' : String(extracted.missCount));
-        const verified = result.ocrStatus === 'verified' && result.verified && !!result.ocrToken;
+
+        const verified = tier === 'auto_approved' && result.ocrStatus === 'verified' && result.verified && !!result.ocrToken;
         setPayload(current => ({
-          ...clearToken(current), pgreat: extracted.judge.pgreat, great: extracted.judge.great,
+          ...clearToken(current), exScore: extracted.exScore, missCount: extracted.missCount, pgreat: extracted.judge.pgreat, great: extracted.judge.great,
           bad: extracted.judge.bad, poor: extracted.judge.poor,
           ocrStatus: verified ? 'verified' : 'mismatch',
           ...(verified && result.ocrToken ? { ocrToken: result.ocrToken } : {}),
@@ -81,16 +88,17 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved }: Prop
           playOption: extracted.playOption ?? current.playOption ?? 'UNKNOWN',
         }));
       } else {
-        setPayload(current => ({ ...clearToken(current), ocrStatus: result.ocrStatus }));
+        setPayload(current => ({ ...clearToken(current), ocrStatus: result.ocrStatus === 'verified' ? 'mismatch' : result.ocrStatus, ...('extracted' in result ? { playEnv: result.extracted.detectedEnv === 'UNKNOWN' ? current.playEnv ?? null : result.extracted.detectedEnv, playOption: result.extracted.playOption ?? current.playOption ?? 'UNKNOWN' } : {}) }));
       }
     } catch (cause) {
       if (generation !== readGeneration.current) return;
       const status: ScoreAttackOcrStatus = cause instanceof ScoreAttackClientError && cause.status === 429 ? 'rate_limited' : 'failed';
+      setReason(status === 'rate_limited' ? 'busy' : 'failed');
       setPayload(current => ({ ...clearToken(current), ocrStatus: status }));
     } finally {
       if (generation === readGeneration.current) setReading(false);
     }
-  }, [appDb, chart.notes, chart.remoteSongId, scoreAttackClient]);
+  }, [appDb, chart.notes, chart.remoteSongId, chart.ruleType, scoreAttackClient]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -98,8 +106,7 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved }: Prop
     setError(null);
     setImage(null);
     setPayload(emptyPayload());
-    setExScore('');
-    setMissCount('');
+    setTier('needs_review_manual_input');
     setReading(false);
     const load = async () => {
       const profile = await appDb.getPlayerProfile();
@@ -108,8 +115,9 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved }: Prop
       if (cancelled) return;
       if (saved) {
         setPayload(saved.draft.payload);
-        setExScore(String(saved.draft.payload.exScore));
-        setMissCount(saved.draft.payload.missCount == null ? '' : String(saved.draft.payload.missCount));
+        setTier(saved.draft.verificationTier ?? 'needs_review_manual_input');
+        setReason(['failed', 'busy', 'score', 'bounds', 'uncertain', 'miss'].includes(saved.draft.verificationReason ?? '')
+          ? saved.draft.verificationReason! : saved.draft.payload.ocrStatus === 'rate_limited' ? 'busy' : 'failed');
         setImage({ encoded: { bytes: saved.bytes, blob: saved.image, mimeType: saved.draft.mimeType, width: 0, height: 0 },
           evidenceSha256: saved.draft.evidenceSha256, evidenceUpdateSeq: saved.draft.evidenceUpdateSeq });
       } else {
@@ -123,32 +131,12 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved }: Prop
     return () => { cancelled = true; readGeneration.current += 1; };
   }, [appDb, chart.chartId, detail.remoteTournamentId, detail.tournamentUuid, readImage, selection, store, t]);
 
-  const changeScore = (field: 'exScore' | 'missCount', value: string) => {
-    if (verified) return;
-    if (field === 'exScore') setExScore(value); else setMissCount(value);
-    setPayload(current => ({ ...clearToken(current), isManualEdited: true }));
-    setError(null);
-  };
-
   const save = async () => {
     if (!image || saveLock.current || busy || reading || loading) return;
     const djName = payload.djName.trim();
     const djNameLength = Array.from(djName).length;
     if (djNameLength < 1 || djNameLength > 12) {
       setError(t(djNameLength < 1 ? 'score_attack.player.dj_name_required' : 'score_attack.player.dj_name_limit'));
-      return;
-    }
-    if (chart.ruleType === 'miss_count' && missCount.trim() === '') {
-      setError(t('score_attack.draft.miss_required'));
-      return;
-    }
-    const score = exScore.trim() === '' ? NaN : Number(exScore);
-    const miss = missCount.trim() === '' ? null : Number(missCount);
-    const bounds = validateSubmissionBounds({ exScore: score, missCount: miss, notes: chart.notes ?? null });
-    if (!bounds.ok) {
-      setError(t('score_attack.draft.score_bounds', {
-        field: bounds.error.details.field === 'missCount' ? 'MISS COUNT' : 'EX SCORE', max: bounds.error.details.max,
-      }));
       return;
     }
     saveLock.current = true;
@@ -158,12 +146,15 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved }: Prop
       const saved: SavedScoreDraft = {
         image: image.encoded.blob, bytes: image.encoded.bytes,
         draft: {
-          version: 1, revision: crypto.randomUUID(), remoteTournamentId: detail.remoteTournamentId!,
+          version: 1, verificationTier: tier, revision: crypto.randomUUID(), remoteTournamentId: detail.remoteTournamentId!,
+          ...(tier === 'needs_review_manual_input' ? { verificationReason: reason } : {}),
           evidenceSha256: image.evidenceSha256, evidenceUpdateSeq: image.evidenceUpdateSeq,
           imageSha256: sha256Hex(image.encoded.bytes), mimeType: image.encoded.mimeType,
           submissionStatus: null,
-          payload: { ...clearToken(payload), djName, exScore: score, missCount: miss,
-            ...(payload.ocrStatus === 'verified' && !payload.isManualEdited && payload.ocrToken ? { ocrToken: payload.ocrToken } : {}) },
+          payload: tier === 'needs_review_manual_input' ? { ...clearToken(payload), djName, exScore: null, missCount: null,
+            ocrExScore: null, ocrMissCount: null, pgreat: null, great: null, bad: null, poor: null, isManualEdited: false,
+            ocrStatus: payload.ocrStatus === 'verified' ? 'mismatch' : payload.ocrStatus }
+            : { ...payload, djName, isManualEdited: false },
         },
       };
       await store.save(detail.tournamentUuid, chart.chartId, saved);
@@ -177,13 +168,6 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved }: Prop
   };
 
   const disabled = busy || reading || loading || saving;
-  const badgeKey = payload.isManualEdited ? 'score_attack.reading.edited' : verified ? 'score_attack.reading.locked'
-    : payload.ocrStatus === 'manual' ? 'score_attack.reading.manual' : 'score_attack.draft.check_badge';
-  const messageKey = verified ? 'score_attack.draft.verified_notice'
-    : payload.ocrStatus === 'manual' && !payload.isManualEdited ? 'score_attack.draft.manual_notice'
-    : `score_attack.reading.${payload.isManualEdited && ['manual', 'verified'].includes(payload.ocrStatus)
-      ? 'unlock_notice' : payload.ocrStatus}`;
-
   return (
     <section className="detailCard" data-testid="score-draft-form">
       <Stack spacing={1.5} sx={{ minWidth: 0 }}>
@@ -194,27 +178,24 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved }: Prop
           </Stack>
         ) : image ? (
           <>
-            <Chip color={verified ? 'success' : 'warning'} label={t(badgeKey)}
-              sx={{ alignSelf: 'flex-start', maxWidth: '100%', height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal', py: 0.5 } }}
-              data-testid="score-draft-status" data-verified={verified} />
-            <Typography variant="body2">{t(messageKey)}</Typography>
-            {!verified && (payload.ocrExScore != null || payload.ocrMissCount != null) ? (
-              <Typography variant="body2" color="text.secondary">{t('score_attack.draft.reference', {
-                exScore: payload.ocrExScore ?? '—', missCount: payload.ocrMissCount ?? '—',
-              })}</Typography>
-            ) : null}
+            <Alert severity={tier === 'auto_approved' ? 'success' : tier === 'needs_review_with_defaults' ? 'warning' : 'error'}>
+              <Typography fontWeight={700}>{t(`score_attack.tiers.${tier}.title`)}</Typography>
+              <Typography variant="body2">{t(`score_attack.tiers.${tier}.notice`)}</Typography>
+              {tier === 'needs_review_manual_input' ? <Chip size="small" label={t(`score_attack.tiers.reason.${reason}`)} /> : null}
+            </Alert>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+              {(['EX SCORE', 'MISS COUNT'] as const).map((label, index) => (
+                <Box key={label} sx={{ p: 1.5, border: '1px', borderStyle: tier === 'needs_review_manual_input' ? 'dashed' : 'solid', borderColor: 'divider', borderRadius: 1 }}>
+                  <Typography variant="caption">{label}</Typography>
+                  <Typography variant="h5">{tier === 'needs_review_manual_input' ? '—' : (index === 0 ? payload.exScore : payload.missCount) ?? '—'}</Typography>
+                  <Typography variant="caption">{t(tier === 'needs_review_manual_input' ? 'score_attack.tiers.organizer_input' : index === 0 || tier === 'auto_approved' ? 'score_attack.tiers.checked' : 'score_attack.tiers.compare')}</Typography>
+                </Box>
+              ))}
+            </Box>
           </>
         ) : <Typography variant="body2">{t('score_attack.submission.image_required')}</Typography>}
         <TextField size="small" fullWidth label={t('score_attack.player.dj_name')} required value={payload.djName}
           disabled={disabled} onChange={event => setPayload(current => ({ ...current, djName: event.target.value }))} />
-        <Stack direction="row" spacing={1}>
-          <TextField size="small" fullWidth label="EX SCORE" required value={exScore} disabled={disabled || !image}
-            inputProps={{ readOnly: verified, inputMode: 'numeric' }} onChange={event => changeScore('exScore', event.target.value)} />
-          <TextField size="small" fullWidth label="MISS COUNT" required={chart.ruleType === 'miss_count'} value={missCount}
-            disabled={disabled || !image} inputProps={{ readOnly: verified, inputMode: 'numeric' }}
-            onChange={event => changeScore('missCount', event.target.value)} />
-        </Stack>
-        {chart.ruleType === 'miss_count' ? <Typography variant="body2">{t('score_attack.draft.miss_required')}</Typography> : null}
         <Stack direction="row" spacing={1}>
           <TextField size="small" fullWidth select label={t('score_attack.player.play_env')} value={payload.playEnv ?? ''} disabled={disabled}
             onChange={event => setPayload(current => ({ ...current, playEnv: (event.target.value || null) as ScoreAttackPlayEnv | null }))}>
@@ -227,10 +208,17 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved }: Prop
               : option === 'UNKNOWN' ? t('score_attack.player.option_unknown') : option}</MenuItem>)}
           </TextField>
         </Stack>
-        <Button size="small" variant="outlined" disabled={disabled || !image} onClick={() => image && void readImage(image)}>{t('score_attack.reading.retry')}</Button>
+        <Button size="small" variant={tier === 'needs_review_manual_input' ? 'contained' : 'outlined'} disabled={disabled || !image}
+          onClick={event => tier === 'needs_review_manual_input' ? onPickImage() : tier === 'needs_review_with_defaults' ? setRetryAnchor(event.currentTarget) : image && void readImage(image)}>
+          {t(tier === 'needs_review_manual_input' ? 'score_attack.tiers.retake' : tier === 'needs_review_with_defaults' ? 'score_attack.tiers.retry_or_retake' : 'score_attack.reading.retry')}
+        </Button>
+        <Menu anchorEl={retryAnchor} open={retryAnchor !== null} onClose={() => setRetryAnchor(null)}>
+          <MenuItem onClick={() => { setRetryAnchor(null); if (image) void readImage(image); }}>{t('score_attack.reading.retry')}</MenuItem>
+          <MenuItem onClick={() => { setRetryAnchor(null); onPickImage(); }}>{t('score_attack.tiers.change_image')}</MenuItem>
+        </Menu>
         <Typography variant="body2" color="text.secondary">{t('score_attack.draft.local_notice')}</Typography>
         {error ? <Alert severity="error">{error}</Alert> : null}
-        <Button variant="contained" disabled={disabled || !image} onClick={() => void save()}>{t('score_attack.draft.save')}</Button>
+        <Button variant={tier === 'needs_review_manual_input' ? 'outlined' : 'contained'} disabled={disabled || !image} onClick={() => void save()}>{t(`score_attack.tiers.${tier}.save`)}</Button>
       </Stack>
     </section>
   );

@@ -1180,6 +1180,45 @@
     ]
   },
   "score_attack": {
+    "tiers": {
+      "retry_or_retake": "Read again / retake",
+      "values_defaults": "Provisional EX {{exScore}} / MISS {{missCount}}",
+      "send_summary": "Sending {{count}} songs (automatic {{auto}} · review {{review}})",
+      "image_only_count": "Image only: {{count}} songs (organizer input required)",
+      "auto_approved": {
+        "detail": "✓ Automatic approval OK",
+        "title": "✓ OK (automatic approval)",
+        "notice": "The score and breakdown checks agree. Scores cannot be edited. Change the image or contact the organizer if incorrect.",
+        "save": "Save draft (automatic approval expected)"
+      },
+      "needs_review_with_defaults": {
+        "detail": "⚠ Review (provisional)",
+        "title": "⚠ Review required (read values)",
+        "notice": "The main score was read, but its breakdown could not be checked. Read again or submit these values for the organizer to compare with the image.",
+        "save": "Save for review"
+      },
+      "needs_review_manual_input": {
+        "detail": "✕ Review (input pending)",
+        "title": "✕ Review required (organizer input)",
+        "notice": "Scores could not be confirmed. Retake the image or save the image for the organizer to check.",
+        "save": "Save image only for review"
+      },
+      "organizer_input": "Organizer input",
+      "checked": "✓ Checked",
+      "compare": "⚠ Compare with image",
+      "retake": "Retake and read again (recommended)",
+      "change_image": "Change image",
+      "image_only": "Image only (organizer enters scores)",
+      "values": "EX {{exScore}} / MISS {{missCount}}",
+      "reason": {
+        "failed": "Reading failed",
+        "busy": "Reading is busy",
+        "score": "Score check failed",
+        "bounds": "Score exceeds limits",
+        "uncertain": "Reading is uncertain",
+        "miss": "Check the breakdown"
+      }
+    },
     "draft": {
       "title": "Check your score",
       "check_badge": "Check required",

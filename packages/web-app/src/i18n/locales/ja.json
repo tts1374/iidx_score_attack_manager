@@ -1178,6 +1178,45 @@
     ]
   },
   "score_attack": {
+    "tiers": {
+      "retry_or_retake": "再読取 / 撮り直す",
+      "values_defaults": "仮値 EX {{exScore}} / MISS {{missCount}}",
+      "send_summary": "送信対象: {{count}}曲（自動承認{{auto}} · 要検証{{review}}）",
+      "image_only_count": "画像のみ {{count}}曲（主催者が数値を入力します）",
+      "auto_approved": {
+        "detail": "✓ 自動承認OK",
+        "title": "✓ OK（自動承認）",
+        "notice": "メインスコアと内訳の検算が一致しました。数値は編集できません。誤りがあれば画像を変更するか主催者へ連絡してください。",
+        "save": "この内容で下書き保存（自動承認予定）"
+      },
+      "needs_review_with_defaults": {
+        "detail": "⚠ 要検証(仮値)",
+        "title": "⚠ 要検証（読取値あり）",
+        "notice": "メインスコアは読取済みですが、内訳の自動検算が一致しませんでした。再読取するか、このまま提出すると主催者が画像と照合して承認します。",
+        "save": "このまま要検証で保存"
+      },
+      "needs_review_manual_input": {
+        "detail": "✕ 要検証(入力待)",
+        "title": "✕ 要検証（主催者入力）",
+        "notice": "数値を確定できませんでした。撮り直すか、画像のみを保存して主催者に確認を依頼してください。",
+        "save": "画像のみで要検証として保存"
+      },
+      "organizer_input": "主催者入力",
+      "checked": "✓ 検算OK",
+      "compare": "⚠ 要照合",
+      "retake": "撮り直して再読取（推奨）",
+      "change_image": "画像を変更する",
+      "image_only": "画像のみ提出（主催者が入力）",
+      "values": "EX {{exScore}} / MISS {{missCount}}",
+      "reason": {
+        "failed": "読取失敗",
+        "busy": "混雑しています",
+        "score": "スコアの検算不一致",
+        "bounds": "上限を超えています",
+        "uncertain": "読取内容が不明確",
+        "miss": "内訳を確認してください"
+      }
+    },
     "draft": {
       "title": "スコアを確認",
       "check_badge": "内容確認が必要",

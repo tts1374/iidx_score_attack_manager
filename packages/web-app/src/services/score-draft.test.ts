@@ -20,7 +20,7 @@ function fixture(mimeType: 'image/webp' | 'image/jpeg' = 'image/webp') {
   };
   const store = new ScoreDraftStore(appDb as never, opfs);
   const saved: SavedScoreDraft = { bytes: imageBytes, image: new Blob([imageBytes], { type: mimeType }), draft: {
-    version: 1, revision: 'first', remoteTournamentId: 'remote', evidenceSha256: evidence.sha256, evidenceUpdateSeq: 1,
+    version: 1, verificationTier: 'auto_approved', revision: 'first', remoteTournamentId: 'remote', evidenceSha256: evidence.sha256, evidenceUpdateSeq: 1,
     imageSha256: sha256Hex(imageBytes), mimeType, submissionStatus: null,
     payload: { djName: 'PLAYER', exScore: 180, missCount: 1, ocrStatus: 'verified', isManualEdited: false, ocrToken: 'signed' },
   } };
@@ -28,6 +28,26 @@ function fixture(mimeType: 'image/webp' | 'image/jpeg' = 'image/webp') {
 }
 
 describe('ScoreDraftStore atomic image and payload binding', () => {
+  it('roundtrips image-only records without score or judge defaults', async () => {
+    const f = fixture();
+    f.saved.draft.verificationTier = 'needs_review_manual_input';
+    f.saved.draft.payload = { djName: 'PLAYER', exScore: null, missCount: null, ocrExScore: null, ocrMissCount: null, pgreat: null, great: null, bad: null, poor: null, isManualEdited: false, ocrStatus: 'failed' };
+    await f.save();
+    const read = (await f.load())!;
+    expect(read.draft.payload.exScore).toBeNull();
+    expect(read.draft.payload.pgreat).toBeNull();
+    expect(read.draft.payload.ocrToken).toBeUndefined();
+    expect(read.bytes).toEqual(f.saved.bytes);
+  });
+  it('conservatively converts an unverified legacy draft to image only', async () => {
+    const f = fixture();
+    delete f.saved.draft.verificationTier;
+    delete f.saved.draft.payload.ocrToken;
+    f.saved.draft.payload.ocrStatus = 'mismatch';
+    await f.save();
+    expect((await f.load())!.draft.payload.exScore).toBeNull();
+    expect((await f.load())!.draft.verificationTier).toBe('needs_review_manual_input');
+  });
   it.each([
     ['', false], ['P'.repeat(13), false], ['🎧'.repeat(12), true], ['🎧'.repeat(13), false],
   ] as const)('validates DJ NAME by Unicode code point (%s)', async (djName, valid) => {

@@ -348,6 +348,7 @@ export function SubmitEvidencePage(props: SubmitEvidencePageProps): JSX.Element 
           chart={props.chart}
           selection={onlineImage}
           busy={isProcessing}
+          onPickImage={openFilePicker}
           onSaved={() => props.onSaved(onlineImage ? onlineSaveReason.current : 'saved')}
         />
       ) : null}

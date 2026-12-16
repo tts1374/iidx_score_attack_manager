@@ -1013,7 +1013,7 @@ describe('TournamentDetailPage', () => {
       store = new ScoreDraftStore(serviceMocks.appDb as never, serviceMocks.opfs as never);
       for (const chart of onlineCharts) {
         const saved: SavedScoreDraft = { bytes: uploadBytes, image, draft: {
-          version: 1, revision: `revision-${chart.chartId}`, remoteTournamentId: 'remote-1',
+          version: 1, verificationTier: 'auto_approved', revision: `revision-${chart.chartId}`, remoteTournamentId: 'remote-1',
           evidenceSha256: sha256Hex(evidenceBytes), evidenceUpdateSeq: chart.updateSeq,
           imageSha256: sha256Hex(uploadBytes), mimeType: 'image/webp', submissionStatus: null,
           payload: { djName: 'PLAYER', playEnv: 'AC', playOption: 'RANDOM', exScore: 1800, missCount: 3,
