@@ -8,6 +8,7 @@ export interface PublicCatalogEnv {
   GEMINI_API_KEY?: string;
   OCR_SIGNING_SECRET?: string;
   GEMINI_MODEL?: string;
+  GEMINI_DECISION_MODEL?: string;
   OCR_TIMEOUT_MS?: string;
 }
 
@@ -22,6 +23,7 @@ export interface ScoreAttackConfig {
   geminiApiKey: string;
   ocrSigningSecret: string;
   geminiModel: string;
+  geminiDecisionModel: string;
   ocrTimeoutMs: number;
 }
 
@@ -113,6 +115,10 @@ export function parseScoreAttackConfig(env: PublicCatalogEnv): ScoreAttackConfig
   if (!geminiModel) {
     throw new Error('GEMINI_MODEL must not be empty');
   }
+  const geminiDecisionModel = env.GEMINI_DECISION_MODEL?.trim() ?? 'gemini-decision-2';
+  if (!geminiDecisionModel) {
+    throw new Error('GEMINI_DECISION_MODEL must not be empty');
+  }
 
   const timeout = env.OCR_TIMEOUT_MS?.trim() ?? '12000';
   const ocrTimeoutMs = Number(timeout);
@@ -125,6 +131,7 @@ export function parseScoreAttackConfig(env: PublicCatalogEnv): ScoreAttackConfig
     geminiApiKey,
     ocrSigningSecret,
     geminiModel,
+    geminiDecisionModel,
     ocrTimeoutMs,
   };
 }

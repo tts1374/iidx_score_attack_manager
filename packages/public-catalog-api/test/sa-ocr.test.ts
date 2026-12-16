@@ -3,6 +3,8 @@ import type { OcrExtractedData } from '@iidx/shared';
 import type { PublicCatalogEnv } from '../src/env.js';
 import {
   handleScoreAttackOcrRequest,
+  buildOcrDecisionCandidates,
+  OCR_DECISION_MIN_CONFIDENCE,
   OCR_RESPONSE_SCHEMA,
   OCR_SYSTEM_INSTRUCTION,
   OCR_TOKEN_TTL_SECONDS,
@@ -77,30 +79,99 @@ async function body(response: Response): Promise<Record<string, unknown>> {
 }
 
 describe('score attack OCR handler', () => {
-  it.each(['recover', 'mismatch', '503', 'timeout'] as const)('rereads one mismatch with an unchanged prompt: %s', async mode => {
-    const first = { ...EXTRACTION, exScore: 189 };
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(gemini(first));
-    if (mode === 'timeout') fetchImpl.mockRejectedValueOnce(new DOMException('timeout', 'TimeoutError'));
-    else fetchImpl.mockResolvedValueOnce(mode === '503' ? new Response('', { status: 503 }) : gemini(mode === 'recover' ? EXTRACTION : { ...first, exScore: 188 }));
-    const result = await body(await run(multipart(), fetchImpl));
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-    const requests = fetchImpl.mock.calls.map(call => JSON.parse(String(call[1]!.body)));
-    expect(requests[0].generationConfig.temperature).toBe(0);
-    expect(requests[1].generationConfig.temperature).toBe(0.2);
-    expect(requests[1].contents).toEqual(requests[0].contents);
-    expect(requests[1].systemInstruction).toEqual(requests[0].systemInstruction);
-    expect(result.ocrStatus).toBe(mode === 'recover' ? 'verified' : 'mismatch');
-    expect((result.extracted as OcrExtractedData).exScore).toBe(mode === 'recover' ? 190 : 189);
+  const missMismatch = { ...EXTRACTION, missCount: 2, bad: 2, poor: 2 };
+  const decision = (choice = 'fix_bad', confidence: unknown = 0.995) => Response.json({ answers: { adjudicate: { choice, confidence } } });
+
+  it('adjudicates the MISS side once and signs the corrected reading', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(gemini(missMismatch)).mockResolvedValueOnce(decision());
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      const result = await body(await run(multipart(), fetchImpl));
+      expect(result).toMatchObject({ ocrStatus: 'verified', verified: true, extracted: { exScore: 190, missCount: 2, judge: { bad: 0, poor: 2 } } });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      const [url, init] = fetchImpl.mock.calls[1]!;
+      expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/decisions');
+      expect(init?.method).toBe('POST');
+      expect(new Headers(init?.headers).get('x-goog-api-key')).toBe(environment().GEMINI_API_KEY);
+      expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(timeout.mock.calls).toEqual([[12000], [12000]]);
+      const sent = JSON.parse(String(init?.body));
+      expect(sent.model).toBe('gemini-decision-2');
+      expect(sent.input).toContainEqual({ type: 'image', mime_type: 'image/webp', data: btoa(String.fromCharCode(...WEBP)) });
+      expect(sent.input[0].text).toContain('MISS');
+      expect(sent.questions.adjudicate.type).toBe('choice');
+      expect(Object.keys(sent.questions.adjudicate.criteria)).toEqual(['fix_bad', 'fix_poor', 'fix_miss', 'none_or_unclear']);
+      expect(await verifyOcrToken(result.ocrToken as string, { imageSha256: await sha256Hex(WEBP), exScore: 190, missCount: 2 }, environment().OCR_SIGNING_SECRET!, { nowMs: NOW })).toMatchObject({ ok: true });
+    } finally { timeout.mockRestore(); }
   });
-  it.each(['exScore', 'missCount'] as const)('does not reread missing %s', async field => {
-    const fetchImpl = provider({ ...EXTRACTION, [field]: null });
+
+  it('corrects EX and binds the new score to the token using the configured decision model', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(gemini({ ...EXTRACTION, exScore: 1594, pgreat: 782, great: 49 })).mockResolvedValueOnce(decision('fix_ex', 0.993));
+    const result = await body(await run(multipart({ notes: '1000' }), fetchImpl, {}, { ...environment(), GEMINI_DECISION_MODEL: 'custom-decision' }));
+    expect(result).toMatchObject({ ocrStatus: 'verified', extracted: { exScore: 1613, judge: { pgreat: 782, great: 49 } } });
+    expect(JSON.parse(String(fetchImpl.mock.calls[1]![1]?.body)).model).toBe('custom-decision');
+    expect(await verifyOcrToken(result.ocrToken as string, { imageSha256: await sha256Hex(WEBP), exScore: 1613, missCount: 5 }, environment().OCR_SIGNING_SECRET!, { nowMs: NOW })).toMatchObject({ ok: true });
+    expect(await verifyOcrToken(result.ocrToken as string, { imageSha256: await sha256Hex(WEBP), exScore: 1594, missCount: 5 }, environment().OCR_SIGNING_SECRET!, { nowMs: NOW })).toMatchObject({ ok: false });
+  });
+
+  it.each([
+    ['fix_bad', 0.949], ['none_or_unclear', 0.996], ['unknown', 1], ['toString', 1], ['fix_bad', '0.995'], ['fix_bad', null],
+  ])('preserves first mismatch for choice %s / confidence %s', async (choice, confidence) => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(gemini(missMismatch)).mockResolvedValueOnce(decision(choice as string, confidence));
+    const result = await body(await run(multipart(), fetchImpl));
+    expect(result).toMatchObject({ ocrStatus: 'mismatch', verified: false, extracted: { missCount: 2, judge: { bad: 2, poor: 2 } } });
+    expect(result.ocrToken).toBeUndefined();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts the exact confidence threshold', async () => {
+    expect(OCR_DECISION_MIN_CONFIDENCE).toBe(0.95);
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(gemini(missMismatch)).mockResolvedValueOnce(decision('fix_bad', OCR_DECISION_MIN_CONFIDENCE));
+    expect((await body(await run(multipart(), fetchImpl))).ocrStatus).toBe('verified');
+  });
+
+  it.each([NaN, Infinity, -Infinity])('rejects nonfinite confidence %s', async confidence => {
+    const response = Response.json({});
+    vi.spyOn(response, 'json').mockResolvedValue({ answers: { adjudicate: { choice: 'fix_bad', confidence } } });
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(gemini(missMismatch)).mockResolvedValueOnce(response);
+    expect((await body(await run(multipart(), fetchImpl))).ocrStatus).toBe('mismatch');
+  });
+
+  it.each(['503', '429', 'timeout', 'network', 'invalid-json', 'missing-answer'] as const)('keeps the complete first mismatch after decision failure: %s', async mode => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(gemini(missMismatch));
+    const response = mode === 'invalid-json' ? new Response('{') : mode === 'missing-answer' ? Response.json({}) : new Response('unavailable', { status: Number(mode) || 503 });
+    const cancel = vi.spyOn(response.body!, 'cancel');
+    if (mode === 'timeout' || mode === 'network') fetchImpl.mockRejectedValueOnce(mode === 'timeout' ? new DOMException('timeout', 'TimeoutError') : new Error('offline'));
+    else fetchImpl.mockResolvedValueOnce(response);
+    const result = await body(await run(multipart(), fetchImpl));
+    expect(result).toMatchObject({ ocrStatus: 'mismatch', verified: false, extracted: { exScore: 190, missCount: 2, judge: { bad: 2, poor: 2 } } });
+    expect(result.ocrToken).toBeUndefined();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    if (mode === '503' || mode === '429') expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { ...missMismatch, exScore: 189 }, { ...missMismatch, missCount: null }, { ...missMismatch, exScore: null },
+    { ...missMismatch, confidence: 'low' }, { ...missMismatch, bad: null }, { ...missMismatch, poor: null },
+    { ...EXTRACTION, exScore: 189, pgreat: null }, { ...EXTRACTION, exScore: 189, great: null },
+    { ...EXTRACTION, confidence: 'low' },
+    { ...EXTRACTION, missCount: 2, bad: 3000, poor: 3000 },
+  ])('skips decision for both-side mismatch, missing fields, or low confidence: %j', async extraction => {
+    const fetchImpl = provider(extraction);
     expect((await body(await run(multipart(), fetchImpl))).ocrStatus).toBe('mismatch');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
-  it('never verifies low confidence arithmetic', async () => {
-    const result = await body(await run(multipart(), provider({ ...EXTRACTION, confidence: 'low' })));
-    expect(result.ocrStatus).toBe('mismatch');
-    expect(result.ocrToken).toBeUndefined();
+
+  it('filters negative, fractional, unchanged, and notes-exceeding candidates without mutating the first reading', async () => {
+    const result = await body(await run(multipart(), provider({ ...EXTRACTION, exScore: 1594, pgreat: 900, great: 49 })));
+    const original = JSON.stringify(result);
+    const set = buildOcrDecisionCandidates(result as unknown as import('@iidx/shared').OcrResult, 1000)!;
+    expect(Object.keys(set.candidates)).toEqual(['fix_ex']); // GREAT would be negative; PGREAT would be fractional.
+    expect(buildOcrDecisionCandidates(result as unknown as import('@iidx/shared').OcrResult, 500)).toBeNull();
+    expect(JSON.stringify(result)).toBe(original);
+    const hugeMiss = await body(await run(multipart(), provider({ ...EXTRACTION, missCount: 2, bad: 3000, poor: 3000 })));
+    expect(buildOcrDecisionCandidates(hugeMiss as unknown as import('@iidx/shared').OcrResult, null)).toBeNull();
   });
   it.each([
     { name: 'WebP without notes', bytes: WEBP, mime: 'image/webp' },

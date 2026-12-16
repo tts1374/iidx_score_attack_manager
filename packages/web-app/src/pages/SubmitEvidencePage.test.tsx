@@ -192,6 +192,10 @@ describe('SubmitEvidencePage', () => {
       selectImage();
       await waitFor(() => expect(mocks.scoreAttackClient.requestOcr).toHaveBeenCalledTimes(1));
       const save = screen.getByRole('button', { name: status === 'verified' ? 'この内容で下書き保存（自動承認予定）' : status === 'sub' ? 'このまま要検証で保存' : '画像のみで要検証として保存' });
+      const title = status === 'verified' ? 'OK（自動承認）' : status === 'sub' ? '要検証（読取値あり）' : '要検証（主催者入力）';
+      const notice = status === 'verified' ? '検算一致。提出後に自動承認されます（編集不可）。' : status === 'sub' ? '内訳のみ不一致。このまま提出で主催者が照合承認します。' : '読取不可。撮り直すか、画像のみで提出してください。';
+      expect(screen.getByText(title).closest('[role="alert"]')).not.toBeNull();
+      expect(screen.getByText(notice)).toBeTruthy();
       expect(screen.queryByRole('textbox', { name: 'EX SCORE' })).toBeNull();
       expect(screen.queryByRole('textbox', { name: 'MISS COUNT' })).toBeNull();
       if (status === 'verified') {

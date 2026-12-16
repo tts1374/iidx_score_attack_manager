@@ -1187,20 +1187,20 @@
       "image_only_count": "Image only: {{count}} songs (organizer input required)",
       "auto_approved": {
         "detail": "✓ Automatic approval OK",
-        "title": "✓ OK (automatic approval)",
-        "notice": "The score and breakdown checks agree. Scores cannot be edited. Change the image or contact the organizer if incorrect.",
+        "title": "OK (automatic approval)",
+        "notice": "Checks matched. Auto-approved on submit (read-only).",
         "save": "Save draft (automatic approval expected)"
       },
       "needs_review_with_defaults": {
         "detail": "⚠ Review (provisional)",
-        "title": "⚠ Review required (read values)",
-        "notice": "The main score was read, but its breakdown could not be checked. Read again or submit these values for the organizer to compare with the image.",
+        "title": "Review required (read values)",
+        "notice": "Breakdown mismatch. Submit as-is for organizer check.",
         "save": "Save for review"
       },
       "needs_review_manual_input": {
         "detail": "✕ Review (input pending)",
-        "title": "✕ Review required (organizer input)",
-        "notice": "Scores could not be confirmed. Retake the image or save the image for the organizer to check.",
+        "title": "Review required (organizer input)",
+        "notice": "Could not confirm score. Retake or submit image only.",
         "save": "Save image only for review"
       },
       "organizer_input": "Organizer input",

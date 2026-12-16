@@ -5,7 +5,9 @@ import {
   type OcrResult,
   type ScoreAttackApiErrorCode,
 } from '@iidx/shared';
-import { parseScoreAttackConfig, type PublicCatalogEnv } from '../env.js';
+import { parseScoreAttackConfig, type PublicCatalogEnv, type ScoreAttackConfig } from '../env.js';
+
+export const OCR_DECISION_MIN_CONFIDENCE = 0.95;
 
 export const OCR_SYSTEM_INSTRUCTION = `You are an OCR extraction engine specialized in beatmania IIDX result screens
 (both Arcade smartphone photos and beatmania IIDX INFINITAS screenshots/photos).
@@ -310,13 +312,13 @@ export async function handleScoreAttackOcrRequest(
     }
     const config = parseScoreAttackConfig(env);
     try {
-      const requestGemini = (temperature = 0) => (options.fetchImpl ?? fetch)(
+      const requestGemini = () => (options.fetchImpl ?? fetch)(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent`,
         { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiApiKey },
           signal: AbortSignal.timeout(config.ocrTimeoutMs),
           body: JSON.stringify({ systemInstruction: { parts: [{ text: OCR_SYSTEM_INSTRUCTION }] },
             contents: [{ role: 'user', parts: [{ text: OCR_USER_PROMPT }, { inlineData: { mimeType: image.type, data: base64(bytes) } }] }],
-            generationConfig: { temperature, responseMimeType: 'application/json', responseSchema: OCR_RESPONSE_SCHEMA } }) },
+            generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: OCR_RESPONSE_SCHEMA } }) },
       );
       let response = await requestGemini();
       if (response.status === 503) {
@@ -341,19 +343,7 @@ export async function handleScoreAttackOcrRequest(
         return respond(200, body);
       }
       const first: OcrResult = { ocrStatus: 'mismatch', verified: false, extracted, checks };
-      const body = await retryOnMismatch(first, async () => {
-        const retry = await requestGemini(0.2);
-        if (!retry.ok) { await retry.body?.cancel(); throw new Error('Reread unavailable'); }
-        const extracted = providerExtraction(await retry.json());
-        const arithmetic = verifyOcrNumbers({ exScore: extracted.exScore, missCount: extracted.missCount, ...extracted.judge });
-        const withinNotesLimit = nonnegativeInteger(extracted.exScore)
-          && validateSubmissionBounds({ exScore: extracted.exScore, missCount: extracted.missCount, notes }).ok;
-        const verified = arithmetic.verified && withinNotesLimit && extracted.confidence !== 'low';
-        const checks = { exScoreFormulaMatch: arithmetic.exScoreFormulaMatch, missCountFormulaMatch: arithmetic.missCountFormulaMatch, withinNotesLimit };
-        if (!verified || extracted.exScore === null || extracted.missCount === null) return { ocrStatus: 'mismatch', verified: false, extracted, checks };
-        const ocrToken = await signOcrToken({ imageSha256: await sha256Hex(bytes), exScore: extracted.exScore, missCount: extracted.missCount }, config.ocrSigningSecret, { nowMs: (options.nowMs ?? Date.now)() });
-        return { ocrStatus: 'verified', verified: true, extracted, checks, ocrToken };
-      });
+      const body = await adjudicateMismatch(first, { config, bytes, mimeType: image.type, notes, options });
       return respond(200, body);
     } catch (cause) {
       return failure(record(cause) && (cause.name === 'TimeoutError' || cause.name === 'AbortError'));
@@ -363,11 +353,75 @@ export async function handleScoreAttackOcrRequest(
   }
 }
 
-/** Retry policy is independent of provider transport and never modifies the first result. */
-export async function retryOnMismatch(first: OcrResult, read: () => Promise<OcrResult>): Promise<OcrResult> {
-  if (first.ocrStatus !== 'mismatch' || first.extracted.exScore === null || first.extracted.missCount === null) return first;
+/** Pure candidate generation: change only one printed value on the mismatched side. */
+export function buildOcrDecisionCandidates(first: OcrResult, notes: number | null) {
+  if (first.ocrStatus !== 'mismatch') return null;
+  const e = first.extracted;
+  if (e.exScore === null || e.missCount === null || e.confidence === 'low') return null;
+  const candidates: Record<string, OcrExtractedData> = {};
+  const seen = new Set<string>();
+  const add = (key: string, patch: Partial<Pick<OcrExtractedData, 'exScore' | 'missCount'>>, judge: Partial<OcrExtractedData['judge']>, max: number) => {
+    const values = [...Object.values(patch), ...Object.values(judge)];
+    if (!values.every(v => nonnegativeInteger(v) && v <= max)) return;
+    const next = { ...e, ...patch, judge: { ...e.judge, ...judge } };
+    if (next.exScore === null || !validateSubmissionBounds({ exScore: next.exScore, missCount: next.missCount, notes }).ok) return;
+    const fingerprint = JSON.stringify(next);
+    if (fingerprint === JSON.stringify(e) || seen.has(fingerprint)) return;
+    seen.add(fingerprint);
+    candidates[key] = next;
+  };
+  let side: 'MISS' | 'EX';
+  if (first.checks.exScoreFormulaMatch && first.checks.withinNotesLimit && !first.checks.missCountFormulaMatch
+    && e.judge.bad !== null && e.judge.poor !== null) {
+    side = 'MISS';
+    add('fix_bad', { missCount: e.missCount }, { bad: e.missCount - e.judge.poor, poor: e.judge.poor }, 5000);
+    add('fix_poor', { missCount: e.missCount }, { bad: e.judge.bad, poor: e.missCount - e.judge.bad }, 5000);
+    add('fix_miss', { missCount: e.judge.bad + e.judge.poor }, { bad: e.judge.bad, poor: e.judge.poor }, 5000);
+  } else if (!first.checks.exScoreFormulaMatch && first.checks.missCountFormulaMatch
+    && e.judge.pgreat !== null && e.judge.great !== null) {
+    side = 'EX';
+    add('fix_ex', { exScore: e.judge.pgreat * 2 + e.judge.great }, { pgreat: e.judge.pgreat, great: e.judge.great }, 10000);
+    add('fix_great', { exScore: e.exScore }, { pgreat: e.judge.pgreat, great: e.exScore - 2 * e.judge.pgreat }, 10000);
+    add('fix_pgreat', { exScore: e.exScore }, { pgreat: (e.exScore - e.judge.great) / 2, great: e.judge.great }, 10000);
+  } else return null;
+  return Object.keys(candidates).length ? { side, candidates } : null;
+}
+
+/** A failed or uncertain adjudication always preserves the complete first reading. */
+async function adjudicateMismatch(first: OcrResult, context: {
+  config: ScoreAttackConfig; bytes: Uint8Array; mimeType: string; notes: number | null; options: ScoreAttackOcrOptions;
+}): Promise<OcrResult> {
+  if (first.ocrStatus !== 'mismatch') return first;
+  const decision = buildOcrDecisionCandidates(first, context.notes);
+  if (!decision) return first;
   try {
-    const next = await read();
-    return next.ocrStatus === 'verified' && next.verified && next.extracted.confidence !== 'low' ? next : first;
+    const { config, bytes, mimeType, notes, options } = context;
+    const criteria: Record<string, string> = Object.fromEntries(Object.entries(decision.candidates).map(([key, e]) => [key,
+      decision.side === 'MISS' ? `MISS COUNT=${e.missCount}, BAD=${e.judge.bad}, POOR=${e.judge.poor}`
+        : `EX SCORE=${e.exScore}, PGREAT=${e.judge.pgreat}, GREAT=${e.judge.great}`]));
+    criteria.none_or_unclear = 'None of the above combinations matches the active player result panel on the screen, or the digits are obscured/unreadable/dash.';
+    const response = await (options.fetchImpl ?? fetch)('https://generativelanguage.googleapis.com/v1beta/decisions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiApiKey },
+      signal: AbortSignal.timeout(config.ocrTimeoutMs),
+      body: JSON.stringify({ model: config.geminiDecisionModel, input: [
+        { type: 'text', text: `The ${decision.side} side alone failed arithmetic checks in the first reading: ${JSON.stringify(first.extracted)}. Compare the candidate combinations with the printed active player result panel. Do not infer digits from arithmetic.` },
+        { type: 'image', mime_type: mimeType, data: base64(bytes) },
+      ], questions: { adjudicate: { type: 'choice', instructions: 'Choose only the combination actually printed in the active player result panel. If no combination matches or any relevant digit is unclear, choose none_or_unclear.', criteria } } }),
+    });
+    if (!response.ok) { await response.body?.cancel(); return first; }
+    const result: unknown = await response.json();
+    const answer = record(result) && record(result.answers) ? result.answers.adjudicate : null;
+    if (!record(answer) || typeof answer.choice !== 'string'
+      || !Object.hasOwn(decision.candidates, answer.choice)
+      || typeof answer.confidence !== 'number' || !Number.isFinite(answer.confidence)
+      || answer.confidence < OCR_DECISION_MIN_CONFIDENCE) return first;
+    const extracted = decision.candidates[answer.choice]!;
+    const arithmetic = verifyOcrNumbers({ exScore: extracted.exScore, missCount: extracted.missCount, ...extracted.judge });
+    const withinNotesLimit = extracted.exScore !== null && validateSubmissionBounds({ exScore: extracted.exScore, missCount: extracted.missCount, notes }).ok;
+    const checks = { exScoreFormulaMatch: arithmetic.exScoreFormulaMatch, missCountFormulaMatch: arithmetic.missCountFormulaMatch, withinNotesLimit };
+    if (classifyScoreAttackOcrTier({ ocrStatus: 'verified', verified: true, extracted, checks }) !== 'auto_approved'
+      || extracted.exScore === null || extracted.missCount === null) return first;
+    const ocrToken = await signOcrToken({ imageSha256: await sha256Hex(bytes), exScore: extracted.exScore, missCount: extracted.missCount }, config.ocrSigningSecret, { nowMs: (options.nowMs ?? Date.now)() });
+    return { ocrStatus: 'verified', verified: true, extracted, checks, ocrToken };
   } catch { return first; }
 }
