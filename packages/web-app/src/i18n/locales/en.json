@@ -1182,41 +1182,40 @@
   "score_attack": {
     "tiers": {
       "retry_or_retake": "Read again / retake",
-      "values_defaults": "Provisional EX {{exScore}} / MISS {{missCount}}",
       "send_summary": "Sending {{count}} songs (automatic {{auto}} · review {{review}})",
       "image_only_count": "Image only: {{count}} songs (organizer input required)",
       "auto_approved": {
         "detail": "✓ Automatic approval OK",
         "title": "OK (automatic approval)",
-        "notice": "Checks matched. Auto-approved on submit (read-only).",
+        "notice": "Ready to submit as-is.",
         "save": "Save draft (automatic approval expected)"
       },
       "needs_review_with_defaults": {
         "detail": "⚠ Review (provisional)",
         "title": "Review required (read values)",
-        "notice": "Breakdown mismatch. Submit as-is for organizer check.",
+        "notice": "Ready to submit as-is. The organizer will review it.",
         "save": "Save for review"
       },
       "needs_review_manual_input": {
         "detail": "✕ Review (input pending)",
         "title": "Review required (organizer input)",
-        "notice": "Could not confirm score. Retake or submit image only.",
+        "notice": "Could not read the score. Retake or submit image only.",
         "save": "Save image only for review"
       },
-      "organizer_input": "Organizer input",
-      "checked": "✓ Checked",
-      "compare": "⚠ Compare with image",
+      "organizer_input": "Organizer enters",
+      "checked": "✓ Read",
+      "compare": "Organizer checks",
       "retake": "Retake and read again (recommended)",
       "change_image": "Change image",
-      "image_only": "Image only (organizer enters scores)",
+      "image_only": "Image only",
       "values": "EX {{exScore}} / MISS {{missCount}}",
       "reason": {
         "failed": "Reading failed",
         "busy": "Reading is busy",
-        "score": "Score check failed",
+        "score": "Score unclear",
         "bounds": "Score exceeds limits",
-        "uncertain": "Reading is uncertain",
-        "miss": "Check the breakdown"
+        "uncertain": "Image is unclear",
+        "miss": "MISS count unclear"
       }
     },
     "draft": {

@@ -1035,6 +1035,22 @@ describe('TournamentDetailPage', () => {
       expect(document.querySelectorAll('.detailSubmitSubInfo')).toHaveLength(1);
     });
 
+    it.each(['defaults', 'image-only'] as const)('shows concise score lines for %s drafts', async mode => {
+      const saved = (await savedFor(102))!;
+      const { ocrToken: _ocrToken, ...payload } = saved.draft.payload;
+      await store.save(detail.tournamentUuid, 102, { ...saved, draft: { ...saved.draft,
+        verificationTier: mode === 'defaults' ? 'needs_review_with_defaults' : 'needs_review_manual_input',
+        payload: { ...payload, ocrStatus: 'mismatch',
+          ...(mode === 'image-only' ? { exScore: null, missCount: null, ocrExScore: null, ocrMissCount: null, pgreat: null, great: null, bad: null, poor: null } : {}) },
+      } });
+      openOnline();
+      await screen.findByText(mode === 'defaults' ? '⚠ 要検証(仮値)' : '✕ 要検証(入力待)');
+      expect(screen.getAllByText('EX 1800 / MISS 3')).toHaveLength(mode === 'defaults' ? 2 : 1);
+      if (mode === 'image-only') expect(screen.getByText('画像のみで提出')).toBeTruthy();
+      expect(document.body.textContent).not.toContain('仮値 EX');
+      expect(document.body.textContent).not.toContain('画像のみ提出（主催者が入力）');
+    });
+
     it('submits sequentially with identical upload bytes and offers only results and close on completion', async () => {
       let finishFirst!: (value: unknown) => void;
       serviceMocks.scoreAttackClient.submitScore.mockReturnValueOnce(new Promise(resolve => { finishFirst = resolve; }))

@@ -1180,41 +1180,40 @@
   "score_attack": {
     "tiers": {
       "retry_or_retake": "再読取 / 撮り直す",
-      "values_defaults": "仮値 EX {{exScore}} / MISS {{missCount}}",
       "send_summary": "送信対象: {{count}}曲（自動承認{{auto}} · 要検証{{review}}）",
       "image_only_count": "画像のみ {{count}}曲（主催者が数値を入力します）",
       "auto_approved": {
         "detail": "✓ 自動承認OK",
         "title": "OK（自動承認）",
-        "notice": "検算一致。提出後に自動承認されます（編集不可）。",
+        "notice": "このまま提出できます。",
         "save": "この内容で下書き保存（自動承認予定）"
       },
       "needs_review_with_defaults": {
         "detail": "⚠ 要検証(仮値)",
         "title": "要検証（読取値あり）",
-        "notice": "内訳のみ不一致。このまま提出で主催者が照合承認します。",
+        "notice": "このまま提出できます。主催者が確認します。",
         "save": "このまま要検証で保存"
       },
       "needs_review_manual_input": {
         "detail": "✕ 要検証(入力待)",
         "title": "要検証（主催者入力）",
-        "notice": "読取不可。撮り直すか、画像のみで提出してください。",
+        "notice": "読み取れませんでした。撮り直すか、画像のみで提出してください。",
         "save": "画像のみで要検証として保存"
       },
-      "organizer_input": "主催者入力",
-      "checked": "✓ 検算OK",
-      "compare": "⚠ 要照合",
+      "organizer_input": "主催者が入力",
+      "checked": "✓ 読取済",
+      "compare": "主催者が確認",
       "retake": "撮り直して再読取（推奨）",
       "change_image": "画像を変更する",
-      "image_only": "画像のみ提出（主催者が入力）",
+      "image_only": "画像のみで提出",
       "values": "EX {{exScore}} / MISS {{missCount}}",
       "reason": {
-        "failed": "読取失敗",
+        "failed": "読み取り失敗",
         "busy": "混雑しています",
-        "score": "スコアの検算不一致",
-        "bounds": "上限を超えています",
-        "uncertain": "読取内容が不明確",
-        "miss": "内訳を確認してください"
+        "score": "スコアを確認できません",
+        "bounds": "スコアが上限を超えています",
+        "uncertain": "画像が不鮮明です",
+        "miss": "MISS数を確認できません"
       }
     },
     "draft": {
