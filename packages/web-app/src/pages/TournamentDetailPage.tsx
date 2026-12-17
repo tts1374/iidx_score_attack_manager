@@ -41,7 +41,7 @@ import { TournamentSummaryCard } from '../components/TournamentSummaryCard';
 import { ScoreDraftStore, type SavedScoreDraft } from '../services/score-draft';
 import { buildScoreShareText } from '../services/score-share';
 import { ScoreAttackClientError } from '../services/score-attack-client';
-import { buildScoreAttackResultsPath } from '../utils/score-attack-route';
+import { buildScoreAttackResultsPath, buildScoreAttackAdminPath, readScoreAttackAdminToken } from '../utils/score-attack-route';
 import { validateSubmissionBounds } from '@iidx/shared';
 
 export type TournamentDetailReturnReason = 'back' | 'saved' | 'replaced' | 'shared';
@@ -1515,6 +1515,10 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
           ) : null
         }
       />
+      {online && <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+        <Button variant="outlined" href={buildScoreAttackResultsPath(props.detail.remoteTournamentId!)}>{t('sa_ui.view_results')}</Button>
+        {readScoreAttackAdminToken(props.detail.remoteTournamentId!) && <Button variant="outlined" href={buildScoreAttackAdminPath(props.detail.remoteTournamentId!)}>{t('score_attack.admin.title')}</Button>}
+      </Stack>}
       {showPublicationSection ? (
         <section className="detailCard" data-testid="tournament-detail-publication-panel">
           <Stack

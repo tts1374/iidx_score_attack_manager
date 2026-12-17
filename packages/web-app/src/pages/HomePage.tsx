@@ -14,6 +14,12 @@ const HOME_CARD_FLIP_DURATION_MS = 200;
 
 export type HomeListAnimationMode = 'filter' | 'sort';
 
+/** Keep recently ended online events reachable while their results are available. */
+export function isOnlineResultPeriod(item: TournamentListItem, todayDate: string): boolean {
+  const days = (Date.parse(`${todayDate}T00:00:00Z`) - Date.parse(`${item.endDate}T00:00:00Z`)) / 86400000;
+  return item.remoteTournamentId != null && days > 0 && days <= 14;
+}
+
 interface HomePageProps {
   todayDate: string;
   state: TournamentTab;
@@ -359,6 +365,7 @@ export function HomePage(props: HomePageProps): JSX.Element {
                   <div className="homeCardPresenceContent">
                     <TournamentSummaryCard
                       variant="list"
+                      online={entry.item.remoteTournamentId != null}
                       title={entry.item.tournamentName}
                       startDate={entry.item.startDate}
                       endDate={entry.item.endDate}

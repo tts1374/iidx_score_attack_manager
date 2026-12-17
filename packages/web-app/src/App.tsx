@@ -49,7 +49,9 @@ import { ScoreAttackClientError } from './services/score-attack-client';
 import { UnsupportedScreen } from './components/UnsupportedScreen';
 import type { UnsupportedScreenProps } from './components/UnsupportedScreen';
 import { CreateTournamentPage } from './pages/CreateTournamentPage';
-import { HomePage, sortForActiveTab, type HomeListAnimationMode } from './pages/HomePage';
+import { HomePage, sortForActiveTab, isOnlineResultPeriod, type HomeListAnimationMode } from './pages/HomePage';
+import { TournamentAdminPage } from './pages/TournamentAdminPage';
+import { TournamentResultPage } from './pages/TournamentResultPage';
 import { ImportConfirmPage } from './pages/ImportConfirmPage';
 import { ImportTournamentPage } from './pages/ImportTournamentPage';
 import { PublicCatalogPage } from './pages/PublicCatalogPage';
@@ -89,7 +91,7 @@ import {
 import { resolveErrorMessage } from './utils/error-i18n';
 import { consumeWhatsNewVisibility } from './utils/whats-new';
 import { CURRENT_VERSION } from './version';
-import { captureScoreAttackAdminToken, matchScoreAttackAdminPath, matchScoreAttackResultsPath, readScoreAttackAdminToken } from './utils/score-attack-route';
+import { captureScoreAttackAdminToken, matchScoreAttackAdminPath, matchScoreAttackResultsPath } from './utils/score-attack-route';
 import { registerHomeFilterSampleDebugApi } from './debug/home-filter-sample-seed';
 
 captureScoreAttackAdminToken();
@@ -1699,6 +1701,9 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
   }, [runAfterSongMasterUpdate]);
 
   const popRoute = React.useCallback(() => {
+    if (matchScoreAttackAdminPath(window.location.pathname) || matchScoreAttackResultsPath(window.location.pathname)) {
+      window.history.replaceState(window.history.state, '', HOME_PATH);
+    }
     runAfterSongMasterUpdate(() => setRouteStack((previous) => {
       if (previous.length <= 1) {
         return previous;
@@ -1850,8 +1855,9 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
       appDb.listTournaments('upcoming'),
       appDb.listTournaments('ended'),
     ]);
-    setHomeTournamentBuckets({ active, upcoming, ended });
-  }, [appDb]);
+    const results = ended.filter((item) => isOnlineResultPeriod(item, todayDate));
+    setHomeTournamentBuckets({ active: [...active, ...results], upcoming, ended: ended.filter((item) => !isOnlineResultPeriod(item, todayDate)) });
+  }, [appDb, todayDate]);
 
   const startBackgroundTournamentPublication = React.useCallback(
     (tournamentUuid: string, payload: TournamentPayload) => {
@@ -3081,12 +3087,8 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
           </div>
         ) : null}
 
-        {(route.name === 'sa-admin' || route.name === 'sa-results') && (
-          <Typography role="status">
-            {t(route.name === 'sa-admin' && !readScoreAttackAdminToken(route.tournamentId)
-              ? 'score_attack.error.admin_token_required' : 'score_attack.route.preparing')}
-          </Typography>
-        )}
+        {route.name === 'sa-admin' && <TournamentAdminPage key={route.tournamentId} tournamentId={route.tournamentId} onBack={popRoute} />}
+        {route.name === 'sa-results' && <TournamentResultPage key={route.tournamentId} tournamentId={route.tournamentId} onBack={popRoute} />}
 
         {route.name === 'home' && (
           <>

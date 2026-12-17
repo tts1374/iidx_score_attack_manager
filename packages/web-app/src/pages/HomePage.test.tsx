@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { HomePage } from './HomePage';
+import { HomePage, isOnlineResultPeriod } from './HomePage';
 import { TournamentSummaryCard } from '../components/TournamentSummaryCard';
 import { ensureI18n } from '../i18n';
 
@@ -14,6 +14,28 @@ const progressCases = [
   { shared: 4, unshared: 0, unregistered: 0, registered: 4, total: 4 },
   { shared: 0, unshared: 0, unregistered: 0, registered: 0, total: 0 },
 ];
+
+describe('online result availability', () => {
+  const item = { tournamentUuid: 'online', sourceTournamentUuid: null, tournamentName: 'オンライン大会', owner: 'owner', hashtag: 'tag', startDate: '2026-12-01', endDate: '2026-12-10', isImported: true, chartCount: 1, submittedCount: 0, sendWaitingCount: 0, pendingCount: 1 };
+  it('shows the chip only on online cards and preserves offline markup', async () => {
+    const props = { todayDate: '2026-12-17', state: 'active' as const, onOpenDetail: vi.fn(), prefersReducedMotion: true };
+    const view = render(<HomePage {...props} items={[item]} />);
+    expect(screen.queryByText('オンライン集計')).toBeNull();
+    const offline = view.container.innerHTML;
+    view.rerender(<HomePage {...props} items={[{ ...item, remoteTournamentId: 't1' }]} />);
+    await screen.findByText('オンライン集計');
+    view.rerender(<HomePage {...props} items={[item]} />);
+    await waitFor(() => expect(screen.queryByText('オンライン集計')).toBeNull());
+    expect(view.container.innerHTML).toBe(offline);
+    cleanup();
+  });
+  it('retains ended online events for exactly fourteen days without retaining offline events', () => {
+    expect(isOnlineResultPeriod({ ...item, remoteTournamentId: 't1' }, '2026-12-11')).toBe(true);
+    expect(isOnlineResultPeriod({ ...item, remoteTournamentId: 't1' }, '2026-12-24')).toBe(true);
+    expect(isOnlineResultPeriod({ ...item, remoteTournamentId: 't1' }, '2026-12-25')).toBe(false);
+    expect(isOnlineResultPeriod(item, '2026-12-11')).toBe(false);
+  });
+});
 
 describe.each([
   { language: 'ja' as const, registeredLabel: '画像登録', completed: 'すべて共有済', labels: ['共有済', '未共有', '未登録'] },

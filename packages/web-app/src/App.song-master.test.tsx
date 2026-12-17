@@ -6,6 +6,7 @@ import { encodeTournamentPayload } from '@iidx/shared';
 import { buildImportRequestMessage, IMPORT_DELEGATION_STORAGE_REQUEST_KEY, IMPORT_DELEGATION_STORAGE_ACK_KEY } from './utils/import-delegation';
 
 import { App } from './App';
+import { tournament, results } from './test/score-attack-fixtures';
 import { AppServicesProvider } from './services/context';
 import type { AppServices } from './services/app-services';
 import { CURRENT_VERSION } from './version';
@@ -65,7 +66,7 @@ function setup(hasCache = true) {
     createTournament: vi.fn(async () => 'local-online-id'),
     getTournamentDetail: vi.fn(async () => null),
   };
-  const scoreAttackClient = { isAvailable: vi.fn(() => true), createTournament: vi.fn(async () => ({
+  const scoreAttackClient = { getTournament: vi.fn(async () => ({ tournament })), listAdminSubmissions: vi.fn(async () => ({ counts: { total: 0, needsReview: 0, approved: 0, rejected: 0 }, items: [] })), getResults: vi.fn(async () => results), isAvailable: vi.fn(() => true), createTournament: vi.fn(async () => ({
     tournament: { id: 'remote-online-id', songs: [{ chartId: 101, id: 'remote-song', ruleType: 'ex_score', notes: 1234 }] },
     adminToken: 'synthetic-token',
   })) };
@@ -137,10 +138,10 @@ describe('App Score Attack route foundations', () => {
     expect(window.location.hash).toBe('');
     expect(sessionStorage.getItem(scoreAttackAdminTokenKey('cup'))).toBe('sample-admin');
     expect(await screen.findByRole('heading', { name: '主催者管理' })).toBeTruthy();
-    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+    expect(await screen.findByText('週末スコアタ杯')).toBeTruthy();
     cleanup();
     fixture.mount(true);
-    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+    expect(await screen.findByText('週末スコアタ杯')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'back' }));
     await waitFor(() => expect(window.location.pathname).toBe(HOME_PATH));
     expect(screen.queryByRole('heading', { name: '主催者管理' })).toBeNull();
@@ -159,13 +160,13 @@ describe('App Score Attack route foundations', () => {
       window.history.pushState(null, '', buildScoreAttackAdminPath('cup'));
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    expect(await screen.findByText('主催者用リンクから開き直してください。ブラウザーの一時保存を許可する必要があります。')).toBeTruthy();
+    expect(await screen.findByText('主催者用リンクから開き直してください。管理トークンをお持ちの場合は下に入力して開けます。')).toBeTruthy();
     act(() => {
       window.history.replaceState(null, '', `${buildScoreAttackAdminPath('cup')}#token=new-sample`);
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(window.location.hash).toBe('');
-    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+    expect(await screen.findByText('週末スコアタ杯')).toBeTruthy();
     act(() => {
       window.history.pushState(null, '', '/');
       window.dispatchEvent(new PopStateEvent('popstate'));
@@ -177,7 +178,7 @@ describe('App Score Attack route foundations', () => {
     window.history.replaceState(null, '', buildScoreAttackResultsPath('cup'));
     setup().mount(true);
     expect(await screen.findByRole('heading', { name: '結果発表' })).toBeTruthy();
-    expect(await screen.findByText('この機能は準備中です。')).toBeTruthy();
+    expect(await screen.findByText('週末スコアタ杯')).toBeTruthy();
   });
 });
 

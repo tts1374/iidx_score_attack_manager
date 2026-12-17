@@ -1187,3 +1187,22 @@ describe('TournamentDetailPage', () => {
     });
   });
 });
+
+
+describe('online top navigation', () => {
+  afterEach(() => { cleanup(); sessionStorage.clear(); });
+  it('shows results to participants and admin only on an organizer device', async () => {
+    renderPage({ remoteTournamentId: 't1' });
+    expect(screen.getByRole('link', { name: '集計結果を見る' }).getAttribute('href')).toContain('/tournaments/t1/results');
+    expect(screen.queryByRole('link', { name: '主催者管理' })).toBeNull();
+    cleanup();
+    sessionStorage.setItem('iidx:sa:admin-token:t1', 'secret');
+    renderPage({ remoteTournamentId: 't1' });
+    expect(screen.getByRole('link', { name: '主催者管理' }).getAttribute('href')).toContain('/tournaments/t1/admin');
+  });
+  it('does not add navigation for offline tournaments', () => {
+    renderPage();
+    expect(screen.queryByRole('link', { name: '集計結果を見る' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '主催者管理' })).toBeNull();
+  });
+});

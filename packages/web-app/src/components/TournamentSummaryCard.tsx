@@ -33,6 +33,7 @@ interface TournamentSummaryCardProps {
   animateProgress?: boolean;
   publicationStatus?: TournamentPublicationStatus;
   showPublicationStatus?: boolean;
+  online?: boolean;
 }
 
 function joinClasses(...values: Array<string | undefined | null | false>): string {
@@ -185,6 +186,7 @@ export function TournamentSummaryCard(props: TournamentSummaryCardProps): JSX.El
       <div className="tournamentSummaryCardMain">
         <div className="tournamentCardStatusRow tournamentSummaryStatusRow">
           <span className="tournamentStateLabel">{stateLabel}</span>
+          {props.online ? <span className="tournamentStateLabel">{t('sa_ui.online')}</span> : null}
           {relativeStatusLabel ? (
             <span className={`remainingDays remainingDays-${relativeTone}`} data-testid={`tournament-summary-relative-${props.variant}`}>
               {relativeStatusLabel}
