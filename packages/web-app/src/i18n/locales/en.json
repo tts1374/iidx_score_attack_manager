@@ -1180,6 +1180,67 @@
     ]
   },
   "score_attack": {
+    "tiers": {
+      "retry_or_retake": "Read again / retake",
+      "send_summary": "Sending {{count}} songs (automatic {{auto}} · review {{review}})",
+      "image_only_count": "Image only: {{count}} songs (organizer input required)",
+      "auto_approved": {
+        "detail": "✓ Automatic approval OK",
+        "title": "OK (automatic approval)",
+        "notice": "Ready to submit as-is.",
+        "save": "Save draft (automatic approval expected)"
+      },
+      "needs_review_with_defaults": {
+        "detail": "⚠ Review (provisional)",
+        "title": "Review required (read values)",
+        "notice": "Ready to submit as-is. The organizer will review it.",
+        "save": "Save for review"
+      },
+      "needs_review_manual_input": {
+        "detail": "✕ Review (input pending)",
+        "title": "Review required (organizer input)",
+        "notice": "Could not read the score. Retake or submit image only.",
+        "save": "Save image only for review"
+      },
+      "organizer_input": "Organizer enters",
+      "checked": "✓ Read",
+      "compare": "Organizer checks",
+      "retake": "Retake and read again (recommended)",
+      "change_image": "Change image",
+      "image_only": "Image only",
+      "values": "EX {{exScore}} / MISS {{missCount}}",
+      "reason": {
+        "failed": "Reading failed",
+        "busy": "Reading is busy",
+        "score": "Score unclear",
+        "bounds": "Score exceeds limits",
+        "uncertain": "Image is unclear",
+        "miss": "MISS count unclear"
+      }
+    },
+    "draft": {
+      "title": "Check your score",
+      "check_badge": "Check required",
+      "manual_notice": "Enter the scores shown in your image.",
+      "save": "Save these scores",
+      "verified_notice": "If the read scores look wrong, submit them as shown and contact the organizer. The organizer can correct the scores and approve your submission in the management screen.",
+      "miss_required": "This song is ranked by MISS COUNT. Enter MISS COUNT as well.",
+      "score_bounds": "Enter a whole number from 0 to {{max}} for {{field}}.",
+      "reference": "Read reference: EX SCORE {{exScore}} / MISS COUNT {{missCount}}",
+      "local_notice": "Saved on this device without submitting. Submit to online results from the tournament details.",
+      "load_failed": "Could not load saved scores. Choose the image again or reopen this screen.",
+      "save_failed": "Could not save. Check free space, choose the image again and retry."
+    },
+    "batch": {
+      "submit_pending": "Submit ({{count}} songs pending)",
+      "resubmit": "Submit again",
+      "summary": "Pending {{pending}} · Automatically approved {{approved}} · Awaiting review {{needsReview}} · Excluded {{rejected}}",
+      "draft_required": "Open the image screen for “{{title}}”, check your DJ NAME and scores, then save.",
+      "partial_failed": "Could not submit {{count}} songs. Successful submissions were saved. Check your connection and retry.",
+      "completed": "Submitted {{count}} songs. Automatically approved: {{approved}}. Awaiting review: {{needsReview}}.",
+      "view_results": "View results",
+      "result_line": "Results: {{url}}"
+    },
     "player": {
       "dj_name_limit": "Enter a DJ NAME of 12 characters or fewer.",
       "default_play_env": "Default play environment",

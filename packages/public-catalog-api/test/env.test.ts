@@ -24,6 +24,7 @@ describe('parseScoreAttackConfig', () => {
     env.GEMINI_API_KEY = ' test-gemini-api-key ';
     env.OCR_SIGNING_SECRET = ' test-ocr-signing-secret ';
     env.GEMINI_MODEL = ' gemini-test-model ';
+    env.GEMINI_DECISION_MODEL = ' decision-test-model ';
     env.OCR_TIMEOUT_MS = ' 12000 ';
 
     expect(parseScoreAttackConfig(env)).toEqual({
@@ -31,6 +32,7 @@ describe('parseScoreAttackConfig', () => {
       geminiApiKey: 'test-gemini-api-key',
       ocrSigningSecret: 'test-ocr-signing-secret',
       geminiModel: 'gemini-test-model',
+      geminiDecisionModel: 'decision-test-model',
       ocrTimeoutMs: 12000,
     });
   });
@@ -38,6 +40,7 @@ describe('parseScoreAttackConfig', () => {
   it('uses defaults when model and timeout are omitted', () => {
     expect(parseScoreAttackConfig(createEnv())).toMatchObject({
       geminiModel: 'gemini-3.5-flash-lite',
+      geminiDecisionModel: 'gemini-decision-2',
       ocrTimeoutMs: 12000,
     });
   });
@@ -84,10 +87,10 @@ describe('parseScoreAttackConfig', () => {
     expect(parseScoreAttackConfig(env).ocrTimeoutMs).toBe(1);
   });
 
-  it('rejects an explicitly blank model', () => {
+  it.each(['GEMINI_MODEL', 'GEMINI_DECISION_MODEL'] as const)('rejects explicitly blank %s', (key) => {
     const env = createEnv();
-    env.GEMINI_MODEL = ' ';
-    expect(() => parseScoreAttackConfig(env)).toThrow('GEMINI_MODEL must not be empty');
+    env[key] = ' ';
+    expect(() => parseScoreAttackConfig(env)).toThrow(`${key} must not be empty`);
   });
 
   it('keeps public catalog configuration usable without Score Attack bindings', () => {

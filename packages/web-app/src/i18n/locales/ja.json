@@ -1178,6 +1178,67 @@
     ]
   },
   "score_attack": {
+    "tiers": {
+      "retry_or_retake": "再読取 / 撮り直す",
+      "send_summary": "送信対象: {{count}}曲（自動承認{{auto}} · 要検証{{review}}）",
+      "image_only_count": "画像のみ {{count}}曲（主催者が数値を入力します）",
+      "auto_approved": {
+        "detail": "✓ 自動承認OK",
+        "title": "OK（自動承認）",
+        "notice": "このまま提出できます。",
+        "save": "この内容で下書き保存（自動承認予定）"
+      },
+      "needs_review_with_defaults": {
+        "detail": "⚠ 要検証(仮値)",
+        "title": "要検証（読取値あり）",
+        "notice": "このまま提出できます。主催者が確認します。",
+        "save": "このまま要検証で保存"
+      },
+      "needs_review_manual_input": {
+        "detail": "✕ 要検証(入力待)",
+        "title": "要検証（主催者入力）",
+        "notice": "読み取れませんでした。撮り直すか、画像のみで提出してください。",
+        "save": "画像のみで要検証として保存"
+      },
+      "organizer_input": "主催者が入力",
+      "checked": "✓ 読取済",
+      "compare": "主催者が確認",
+      "retake": "撮り直して再読取（推奨）",
+      "change_image": "画像を変更する",
+      "image_only": "画像のみで提出",
+      "values": "EX {{exScore}} / MISS {{missCount}}",
+      "reason": {
+        "failed": "読み取り失敗",
+        "busy": "混雑しています",
+        "score": "スコアを確認できません",
+        "bounds": "スコアが上限を超えています",
+        "uncertain": "画像が不鮮明です",
+        "miss": "MISS数を確認できません"
+      }
+    },
+    "draft": {
+      "title": "スコアを確認",
+      "check_badge": "内容確認が必要",
+      "manual_notice": "画像を見ながらスコアを入力してください。",
+      "save": "この内容で保存",
+      "verified_notice": "読取結果が違う場合はそのまま提出し、主催者へ連絡してください。主催者が管理画面で数値を修正して承認できます。",
+      "miss_required": "この曲はMISS COUNTで集計します。MISS COUNTも入力してください。",
+      "score_bounds": "{{field}}は0〜{{max}}の整数で入力してください。",
+      "reference": "読取参考値：EX SCORE {{exScore}} / MISS COUNT {{missCount}}",
+      "local_notice": "この端末に未提出で保存します。オンライン集計への提出は大会詳細から行います。",
+      "load_failed": "保存内容を読み込めませんでした。画像を選び直すか、画面を開き直してください。",
+      "save_failed": "保存できませんでした。空き容量を確認し、画像を選び直して再試行してください。"
+    },
+    "batch": {
+      "submit_pending": "提出する（未提出 {{count}}曲）",
+      "resubmit": "もう一度提出する",
+      "summary": "未提出 {{pending}}曲・自動承認 {{approved}}曲・確認待ち {{needsReview}}曲・除外 {{rejected}}曲",
+      "draft_required": "「{{title}}」の画像登録画面でDJ NAMEとスコアを確認して保存してください。",
+      "partial_failed": "{{count}}曲を提出できませんでした。成功した曲は保存済みです。通信状態を確認して再試行してください。",
+      "completed": "{{count}}曲を提出しました。自動承認 {{approved}}曲・確認待ち {{needsReview}}曲。",
+      "view_results": "結果発表を見る",
+      "result_line": "結果ページ: {{url}}"
+    },
     "player": {
       "dj_name_limit": "DJ NAMEは12文字以内で入力してください。",
       "default_play_env": "デフォルトプレー環境",

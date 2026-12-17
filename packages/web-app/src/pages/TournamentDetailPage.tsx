@@ -12,6 +12,7 @@ import {
   AccordionSummary,
   Alert,
   Box,
+  Chip,
   Button,
   Dialog,
   DialogActions,
@@ -37,6 +38,11 @@ import { buildImportUrl } from '../utils/payload-url';
 import { difficultyColorHex } from '../utils/iidx';
 import { resolveTournamentCardStatus } from '../utils/tournament-status';
 import { TournamentSummaryCard } from '../components/TournamentSummaryCard';
+import { ScoreDraftStore, type SavedScoreDraft } from '../services/score-draft';
+import { buildScoreShareText } from '../services/score-share';
+import { ScoreAttackClientError } from '../services/score-attack-client';
+import { buildScoreAttackResultsPath } from '../utils/score-attack-route';
+import { validateSubmissionBounds } from '@iidx/shared';
 
 export type TournamentDetailReturnReason = 'back' | 'saved' | 'replaced' | 'shared';
 
@@ -625,7 +631,7 @@ async function buildShareImage(detail: TournamentDetailItem, shareUrl: string, t
 }
 
 export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Element {
-  const { appDb, opfs, publicCatalogClient } = useAppServices();
+  const { appDb, opfs, publicCatalogClient, scoreAttackClient } = useAppServices();
   const { t } = useTranslation();
   const theme = useTheme();
   const prefersReducedMotion = props.prefersReducedMotion ?? useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -647,6 +653,14 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
   const [submitToastOpen, setSubmitToastOpen] = React.useState(false);
   const [publicationBusy, setPublicationBusy] = React.useState(false);
   const [publicationNotice, setPublicationNotice] = React.useState<ShareNotice | null>(null);
+  const online = props.detail.remoteTournamentId != null;
+  const draftStore = React.useMemo(() => new ScoreDraftStore(appDb, opfs), [appDb, opfs]);
+  const [scoreDrafts, setScoreDrafts] = React.useState<Record<number, SavedScoreDraft>>({});
+  const [draftsLoading, setDraftsLoading] = React.useState(online);
+  const [onlineBusy, setOnlineBusy] = React.useState(false);
+  const onlineLock = React.useRef(false);
+  const [onlineNotice, setOnlineNotice] = React.useState<string | null>(null);
+  const [onlineComplete, setOnlineComplete] = React.useState<{ count: number; approved: number; needsReview: number; imageOnly: number } | null>(null);
   const [needsSendOverrides, setNeedsSendOverrides] = React.useState<Record<number, boolean>>({});
   const [chartSubmitLocked, setChartSubmitLocked] = React.useState(false);
   const [footerSubmitLocked, setFooterSubmitLocked] = React.useState(false);
@@ -824,6 +838,106 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
   };
   const shareDialogBackdropSx = {
     backgroundColor: shareDialogIsDark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.25)',
+  };
+
+  React.useEffect(() => {
+    if (!online) return;
+    let cancelled = false;
+    setDraftsLoading(true);
+    const load = async () => {
+      const drafts: Record<number, SavedScoreDraft> = {};
+      for (const chart of props.detail.charts) {
+        const saved = await draftStore.load(props.detail.tournamentUuid, chart.chartId, props.detail.remoteTournamentId!);
+        if (saved) drafts[chart.chartId] = saved;
+      }
+      if (!cancelled) setScoreDrafts(drafts);
+    };
+    void load().catch(() => { if (!cancelled) setOnlineNotice(t('score_attack.draft.load_failed')); })
+      .finally(() => { if (!cancelled) setDraftsLoading(false); });
+    return () => { cancelled = true; };
+  }, [draftStore, online, props.detail, t]);
+
+  const onlinePendingCharts = localSavedCharts.filter(chart => !scoreDrafts[chart.chartId]?.draft.submissionStatus);
+  const onlineLabel = onlineBusy ? t('score_attack.submission.submitting')
+    : onlinePendingCharts.length > 0 ? t('score_attack.batch.submit_pending', { count: onlinePendingCharts.length })
+    : t('score_attack.batch.resubmit');
+  const onlineTargets = onlinePendingCharts.length ? onlinePendingCharts : localSavedCharts;
+  const autoCount = onlineTargets.filter(chart => scoreDrafts[chart.chartId]?.draft.verificationTier === 'auto_approved').length;
+  const onlineSummary = t('score_attack.tiers.send_summary', { count: onlineTargets.length, auto: autoCount, review: onlineTargets.length - autoCount });
+
+  const submitOnline = async () => {
+    if (!online || onlineLock.current || draftsLoading) return;
+    onlineLock.current = true;
+    setOnlineBusy(true);
+    setOnlineNotice(null);
+    let count = 0;
+    let approved = 0;
+    let needsReview = 0;
+    let imageOnly = 0;
+    let failed = 0;
+    let closed = false;
+    try {
+      if (!scoreAttackClient.isAvailable()) {
+        setOnlineNotice(t('score_attack.error.unavailable'));
+        return;
+      }
+      const fresh: Record<number, SavedScoreDraft> = {};
+      for (const chart of localSavedCharts) {
+        const saved = await draftStore.load(props.detail.tournamentUuid, chart.chartId, props.detail.remoteTournamentId!);
+        if (!saved || !saved.draft.payload.djName.trim()
+          || (saved.draft.payload.exScore !== null && !validateSubmissionBounds({ ...saved.draft.payload, exScore: saved.draft.payload.exScore, notes: chart.notes ?? null }).ok)
+          || (chart.ruleType === 'miss_count' && saved.draft.payload.exScore !== null && saved.draft.payload.missCount == null)) {
+          setOnlineNotice(t('score_attack.batch.draft_required', { title: chart.title }));
+          return;
+        }
+        fresh[chart.chartId] = saved;
+      }
+      setScoreDrafts(fresh);
+      const pending = localSavedCharts.filter(chart => !fresh[chart.chartId]?.draft.submissionStatus);
+      const targets = pending.length ? pending : localSavedCharts;
+      const browserId = await appDb.getOrCreateBrowserId();
+      let remoteSongs: Awaited<ReturnType<typeof scoreAttackClient.getTournament>> | undefined;
+      for (const chart of targets) {
+        try {
+          let songId = chart.remoteSongId;
+          if (!songId) {
+            remoteSongs ??= await scoreAttackClient.getTournament(props.detail.remoteTournamentId!);
+            const matches = remoteSongs.tournament.songs.filter(song => song.chartId === chart.chartId
+              || (song.chartId == null && song.title === chart.title && song.playStyle === chart.playStyle && song.difficulty === chart.difficulty));
+            if (matches.length !== 1) throw new Error('Remote song could not be resolved uniquely');
+            songId = matches[0]!.id;
+          }
+          let saved = fresh[chart.chartId]!;
+          if (saved.draft.submissionStatus !== null) {
+            saved = { ...saved, draft: { ...saved.draft, submissionStatus: null } };
+            await draftStore.save(props.detail.tournamentUuid, chart.chartId, saved);
+            setScoreDrafts(current => ({ ...current, [chart.chartId]: saved }));
+          }
+          const submissionPayload = { ...saved.draft.payload, songId };
+          if (submissionPayload.isManualEdited) delete submissionPayload.ocrToken;
+          const result = await scoreAttackClient.submitScore(props.detail.remoteTournamentId!, browserId, {
+            image: saved.image, payload: submissionPayload,
+          });
+          const completed: SavedScoreDraft = { ...saved, draft: { ...saved.draft, submissionStatus: result.submission.status } };
+          await draftStore.save(props.detail.tournamentUuid, chart.chartId, completed);
+          setScoreDrafts(current => ({ ...current, [chart.chartId]: completed }));
+          count += 1;
+          if (result.submission.status === 'approved') approved += 1;
+          if (result.submission.status === 'needs_review') needsReview += 1;
+          if (saved.draft.payload.exScore === null) imageOnly += 1;
+        } catch (cause) {
+          failed += 1;
+          if (cause instanceof ScoreAttackClientError && cause.status === 403) { closed = true; break; }
+        }
+      }
+      if (count) setOnlineComplete({ count, approved, needsReview, imageOnly });
+      if (failed) setOnlineNotice(t(closed ? 'score_attack.submission.closed' : 'score_attack.batch.partial_failed', { count: failed }));
+    } catch {
+      setOnlineNotice(t('score_attack.error.submit_failed'));
+    } finally {
+      onlineLock.current = false;
+      setOnlineBusy(false);
+    }
   };
 
   React.useEffect(() => {
@@ -1261,6 +1375,20 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
       : 'tournament_detail.submit_dialog.notice.image_load_failed_outside_period';
     try {
       const files = await collectSubmissionFiles(targetCharts);
+      let messageText = submitMessageText;
+      if (online) {
+        const drafts: Record<number, SavedScoreDraft> = {};
+        for (const chart of targetCharts) {
+          const saved = await draftStore.load(props.detail.tournamentUuid, chart.chartId, props.detail.remoteTournamentId!);
+          if (!saved) {
+            setOnlineNotice(t('score_attack.batch.draft_required', { title: chart.title }));
+            return;
+          }
+          drafts[chart.chartId] = saved;
+        }
+        const url = new URL(buildScoreAttackResultsPath(props.detail.remoteTournamentId!), window.location.origin).href;
+        messageText = buildScoreShareText(props.detail.hashtag, targetCharts, drafts, t('score_attack.batch.result_line', { url }));
+      }
       failureNoticeKey = 'tournament_detail.submit_dialog.notice.share_images_failed';
       const webShareSupported =
         typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files });
@@ -1269,7 +1397,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
         try {
           await navigator.share({
             title: props.detail.tournamentName,
-            text: submitMessageText,
+            text: messageText,
             files,
           });
           await markChartsAsShared(targetChartIds, { allowUndo, changedCount });
@@ -1283,9 +1411,9 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
       }
 
       downloadFiles(files);
-      const copied = await copyTextToClipboard(submitMessageText);
+      const copied = await copyTextToClipboard(messageText);
       if (!copied) {
-        const message = t('tournament_detail.submit_dialog.notice.fallback_copy_failed', { message: submitMessageText.trim() });
+        const message = t('tournament_detail.submit_dialog.notice.fallback_copy_failed', { message: messageText.trim() });
         showSubmitToast({ severity: 'warning', text: message });
         props.onReportDebugError(message);
         return;
@@ -1312,6 +1440,8 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
     submitMessageText,
     resolveNeedsSend,
     isActivePeriod,
+    online,
+    draftStore,
     t,
   ]);
 
@@ -1472,7 +1602,10 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
                   statusAnimationToken={statusFadeTokens[chart.chartId]}
                   statusTestId="tournament-detail-chart-status-label"
                   metaTestId="tournament-detail-chart-meta-line"
-                  note={chartStatus.errorText}
+                  note={online && scoreDrafts[chart.chartId] ? <>{chartStatus.errorText}{online && scoreDrafts[chart.chartId] ? <Box component="span" sx={{ p: 1, color: scoreDrafts[chart.chartId]!.draft.verificationTier === 'auto_approved' ? 'success.main' : scoreDrafts[chart.chartId]!.draft.verificationTier === 'needs_review_with_defaults' ? 'warning.main' : 'error.main' }}>
+                  <Chip component="span" size="small" color={scoreDrafts[chart.chartId]!.draft.verificationTier === 'auto_approved' ? 'success' : scoreDrafts[chart.chartId]!.draft.verificationTier === 'needs_review_with_defaults' ? 'warning' : 'error'} label={t(`score_attack.tiers.${scoreDrafts[chart.chartId]!.draft.verificationTier ?? 'needs_review_manual_input'}.detail`)} />
+                  <Typography component="span" display="block" variant="body2">{scoreDrafts[chart.chartId]!.draft.payload.exScore === null ? t('score_attack.tiers.image_only') : t('score_attack.tiers.values', { exScore: scoreDrafts[chart.chartId]!.draft.payload.exScore, missCount: scoreDrafts[chart.chartId]!.draft.payload.missCount ?? '—' })}</Typography>
+                </Box> : null} </> : chartStatus.errorText}
                   noteClassName="chartResolveIssue"
                   className={chartHasIssue ? 'chartListItemError' : undefined}
                   variant="detail"
@@ -1484,7 +1617,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
                         data-testid="tournament-detail-chart-submit-button"
                         data-chart-action-tone={chartStatus.actionTone}
                         onClick={() => openSubmitPageWithLock(chart.chartId)}
-                        disabled={chartSubmitLocked}
+                        disabled={chartSubmitLocked || (online && (onlineBusy || submitBusy))}
                       >
                         {chartStatus.actionLabel}
                       </button>
@@ -1747,7 +1880,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
         open={submitToastOpen}
         autoHideDuration={10000}
         onClose={closeSubmitToast}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        anchorOrigin={{ vertical: online ? 'top' : 'bottom', horizontal: 'center' }}
       >
         <Alert
           severity={submitToast?.severity ?? 'info'}
@@ -1772,7 +1905,16 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
       </Snackbar>
 
       <footer className="detailSubmitBar">
-        <div className="detailSubmitBarInner">
+        <div className="detailSubmitBarInner" style={online ? { gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' } : undefined}>
+          {online ? (
+            <>
+              <button type="button" className="detailSubmitPrimaryButton" disabled={!canOpenSubmitDialog || submitBusy || onlineBusy}
+                onClick={() => void sharePendingEvidence()}>{t('score_attack.share.with_image')}</button>
+              <button type="button" className="detailSubmitPrimaryButton emphasis" data-testid="tournament-detail-online-submit"
+                disabled={!localSavedCount || onlineBusy || submitBusy || draftsLoading} onClick={() => void submitOnline()}>{onlineLabel}</button>
+            </>
+          ) : (
+            <>
           {localSavedCount > 0 ? (
             <button
               type="button"
@@ -1784,11 +1926,26 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
               {submitButtonLabel}
             </button>
           ) : null}
-          <p className="detailSubmitSubInfo" data-testid="tournament-detail-submit-summary-text" data-send-pending-count={sendPendingCount}>
-            {submitSummaryText}
+            </>
+          )}
+          <p className="detailSubmitSubInfo" data-testid="tournament-detail-submit-summary-text" data-send-pending-count={sendPendingCount}
+            style={online ? { gridColumn: '1 / -1' } : undefined}>
+            {online ? onlineSummary : submitSummaryText}
           </p>
+          {onlineNotice ? <Alert severity="warning" sx={{ gridColumn: '1 / -1' }}>{onlineNotice}</Alert> : null}
         </div>
       </footer>
+      <Dialog open={onlineComplete !== null} onClose={() => setOnlineComplete(null)} fullWidth maxWidth="sm"
+        data-testid="tournament-detail-online-complete">
+        <DialogTitle>{t('score_attack.submission.submitted')}</DialogTitle>
+        <DialogContent><Typography>{t('score_attack.batch.completed', onlineComplete ?? { count: 0, approved: 0, needsReview: 0 })}</Typography>
+          {onlineComplete?.imageOnly ? <Typography>{t('score_attack.tiers.image_only_count', { count: onlineComplete.imageOnly })}</Typography> : null}
+        </DialogContent>
+        <DialogActions>
+          <Button href={online ? buildScoreAttackResultsPath(props.detail.remoteTournamentId!) : undefined}>{t('score_attack.batch.view_results')}</Button>
+          <Button onClick={() => setOnlineComplete(null)}>{t('common.close')}</Button>
+        </DialogActions>
+      </Dialog>
     </div>
   );
 }

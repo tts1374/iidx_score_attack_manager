@@ -16,14 +16,14 @@ function setup(width: number, height: number, blobs: (Blob | null)[]) {
 const blob = (type: string) => new NodeBlob(['encoded'], { type }) as unknown as Blob;
 
 describe('WebP encoding', () => {
-  it.each([[2160, 1080, 1080, 540], [100, 200, 100, 200], [1080, 600, 1080, 600], [900, 2700, 360, 1080]])(
+  it.each([[2160, 1080, 1440, 720], [100, 200, 100, 200], [1080, 600, 1080, 600], [900, 2700, 480, 1440]])(
     'scales %i x %i without upscaling', async (w, h, width, height) => {
       const f = setup(w, h, [blob('image/webp')]);
       const result = await reencodeImageToWebp(new Blob());
       expect(result).toMatchObject({ width, height, mimeType: 'image/webp' });
       expect([...result.bytes]).toEqual([...new TextEncoder().encode('encoded')]);
       expect(f.draw).toHaveBeenCalledWith(f.bitmap, 0, 0, width, height);
-      expect(f.encode).toHaveBeenCalledWith(expect.any(Function), 'image/webp', 0.82);
+      expect(f.encode).toHaveBeenCalledWith(expect.any(Function), 'image/webp', 0.85);
       expect(f.bitmap.close).toHaveBeenCalledTimes(1);
     },
   );

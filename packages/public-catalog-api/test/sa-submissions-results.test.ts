@@ -22,11 +22,12 @@ const databases: SQLiteDatabase[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 /** Executes the production repository SQL against the unchanged SQLite migration. */
-function localD1() {
+function localD1(nullable = true) {
   const sqlite = new DatabaseSync(':memory:');
   databases.push(sqlite);
   sqlite.exec('PRAGMA foreign_keys = ON');
   sqlite.exec(readFileSync(new URL('../migrations/0003_score_attack_core.sql', import.meta.url), 'utf8'));
+  if (nullable) sqlite.exec(readFileSync(new URL('../migrations/0004_score_attack_nullable_ex_score.sql', import.meta.url), 'utf8'));
   const prepare = (sql: string) => {
     let values: SQLInputValue[] = [];
     return {
@@ -48,8 +49,8 @@ function localD1() {
   return { db, sqlite };
 }
 
-async function setup(fetchImpl?: typeof fetch) {
-  const { db, sqlite } = localD1();
+async function setup(fetchImpl?: typeof fetch, nullable = true) {
+  const { db, sqlite } = localD1(nullable);
   const repository = new D1ScoreAttackRepository(db);
   const objects = new Map<string, { bytes: ArrayBuffer; contentType: string }>();
   const put = vi.fn(async (key: string, bytes: Uint8Array, options: { httpMetadata: { contentType: string } }) => {
@@ -113,6 +114,45 @@ async function expectError(response: Response, status: number, code: string) {
 }
 
 describe('submission guards and persistence', () => {
+  it('preserves existing scores, indexes and relationships during migration 0004', async () => {
+    const s = await setup(undefined, false);
+    expect((await s.submit()).status).toBe(201);
+    s.sqlite.exec(readFileSync(new URL('../migrations/0004_score_attack_nullable_ex_score.sql', import.meta.url), 'utf8'));
+    expect(s.sqlite.prepare('SELECT ex_score FROM submissions').get()?.ex_score).toBe(190);
+    const indexes = s.sqlite.prepare("PRAGMA index_list('submissions')").all().map(row => row.name);
+    expect(indexes).toContain('idx_sa_submissions_ranking');
+    expect(indexes).toContain('idx_sa_submissions_admin_review');
+    expect(s.sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    expect(s.sqlite.prepare("PRAGMA foreign_key_list('submissions')").all()).toHaveLength(2);
+    expect((await s.submit({ exScore: null, missCount: null, ocrStatus: 'failed' })).status).toBe(200);
+  });
+  it.each([false, true])('approves review defaults with optional organizer correction (%s)', async corrected => {
+    const s = await setup();
+    const response = await s.submit({ ocrStatus: 'mismatch', missCount: null });
+    const body = await response.json() as ScoreAttackSubmissionResponse;
+    expect(body.submission).toMatchObject({ status: 'needs_review', exScore: 190, missCount: null });
+    expect((await s.review(body.submission.id, { status: 'approved', ...(corrected ? { exScore: 180 } : {}) })).status).toBe(200);
+    expect((await s.repository.getSubmissionById(s.tournament.id, body.submission.id))?.exScore).toBe(corrected ? 180 : 190);
+  });
+  it('keeps image-only submissions unapproved until the organizer supplies scores', async () => {
+    const s = await setup();
+    const response = await s.submit({ exScore: null, missCount: null, ocrStatus: 'failed' });
+    expect(response.status).toBe(201);
+    const body = await response.json() as ScoreAttackSubmissionResponse;
+    expect(body.submission).toMatchObject({ exScore: null, status: 'needs_review', ocrVerified: false });
+    expect(body.sharePayload.scoreText).not.toContain('null');
+    await expectError(await s.review(body.submission.id, { status: 'approved' }), 400, 'VALIDATION_ERROR');
+    expect((await s.review(body.submission.id, { status: 'approved', exScore: 180 })).status).toBe(200);
+    s.next();
+    const second = await s.submit({ exScore: null, missCount: null, ocrStatus: 'failed' });
+    const imageOnly = await second.json() as ScoreAttackSubmissionResponse;
+    expect((await s.review(imageOnly.submission.id, { status: 'rejected' })).status).toBe(200);
+    const bpImage = await s.submit({ songId: s.tournament.songs[1]!.id, exScore: null, missCount: null, ocrStatus: 'failed' });
+    expect(bpImage.status).toBe(201);
+    const bp = await bpImage.json() as ScoreAttackSubmissionResponse;
+    await expectError(await s.review(bp.submission.id, { status: 'approved', exScore: 180 }), 400, 'VALIDATION_ERROR');
+    expect((await s.review(bp.submission.id, { status: 'approved', exScore: 180, missCount: 5 })).status).toBe(200);
+  });
   it('submits manually without a Gemini key and formats the shared contract', async () => {
     const s = await setup();
     expect(s.env.GEMINI_API_KEY).toBeUndefined();

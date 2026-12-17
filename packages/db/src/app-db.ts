@@ -1218,8 +1218,8 @@ export class AppDatabase {
 
   async upsertEvidenceMetadata(input: EvidenceUpsertInput): Promise<{ updated: boolean; updateSeq: number; fileName: string }> {
     const fileName = buildEvidenceFileName(input.tournamentUuid, input.chartId);
-    const existing = await this.query<{ sha256: string; update_seq: number }>(
-      `SELECT sha256, update_seq
+    const existing = await this.query<{ sha256: string; update_seq: number; file_deleted: number }>(
+      `SELECT sha256, update_seq, file_deleted
        FROM evidences
        WHERE tournament_uuid = ?
          AND chart_id = ?
@@ -1228,7 +1228,7 @@ export class AppDatabase {
     );
 
     const now = this.clock.nowIso();
-    if (existing[0] && existing[0].sha256 === input.sha256) {
+    if (existing[0] && existing[0].sha256 === input.sha256 && Number(existing[0].file_deleted) === 0) {
       return {
         updated: false,
         updateSeq: Number(existing[0].update_seq),
@@ -1236,6 +1236,8 @@ export class AppDatabase {
       };
     }
 
+    // A replacement must never retain a reading token or submission for the previous image.
+    await this.opfs.deleteFile(`${await this.getEvidenceRelativePath(input.tournamentUuid, input.chartId)}.submission`);
     if (existing[0]) {
       const nextSeq = Number(existing[0].update_seq) + 1;
       await this.exec(
@@ -1356,6 +1358,7 @@ export class AppDatabase {
 
     const relativePath = await this.getEvidenceRelativePath(tournamentUuid, chartId);
     await this.opfs.deleteFile(relativePath);
+    await this.opfs.deleteFile(`${relativePath}.submission`);
 
     const now = this.clock.nowIso();
     await this.exec(
@@ -1383,6 +1386,7 @@ export class AppDatabase {
     for (const evidenceRow of evidenceRows) {
       const path = await this.getEvidenceRelativePath(tournamentUuid, Number(evidenceRow.chart_id));
       await this.opfs.deleteFile(path);
+      await this.opfs.deleteFile(`${path}.submission`);
     }
 
     await this.exec('DELETE FROM tournaments WHERE tournament_uuid = ?', [tournamentUuid]);
@@ -1400,6 +1404,7 @@ export class AppDatabase {
       const path = await this.getEvidenceRelativePath(row.tournament_uuid, Number(row.chart_id));
       const exists = await this.opfs.fileExists(path);
       if (!exists) {
+        await this.opfs.deleteFile(`${path}.submission`);
         await this.exec(
           `UPDATE evidences
            SET file_deleted = 1,
@@ -1544,6 +1549,7 @@ export class AppDatabase {
         releasedBytes += size;
       }
       await this.opfs.deleteFile(path);
+      await this.opfs.deleteFile(`${path}.submission`);
       await this.exec(
         `UPDATE evidences
          SET file_deleted = 1,

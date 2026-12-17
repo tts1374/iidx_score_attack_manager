@@ -108,7 +108,7 @@ export interface SubmissionRecord {
   djName: string;
   playEnv: ScoreAttackPlayEnv | null;
   playOption: ScoreAttackPlayOption | null;
-  exScore: number;
+  exScore: number | null;
   missCount: number | null;
   pgreat: number | null;
   great: number | null;
@@ -162,7 +162,7 @@ export interface ScoreAttackSubmissionPayload {
   djName: string;
   playEnv?: ScoreAttackPlayEnv | null;
   playOption?: ScoreAttackPlayOption | null;
-  exScore: number;
+  exScore: number | null;
   missCount?: number | null;
   pgreat?: number | null;
   great?: number | null;
@@ -392,4 +392,17 @@ export function calculateDiffFromAbove(input: ScoreAttackDiffFromAboveInput): nu
     return input.aboveScore === null ? null : input.myScore - input.aboveScore;
   }
   return input.aboveMiss === null ? null : input.myMiss - input.aboveMiss;
+}
+
+export type ScoreAttackVerificationTier = 'auto_approved' | 'needs_review_with_defaults' | 'needs_review_manual_input';
+
+export function classifyScoreAttackOcrTier(input: OcrResult & { ruleType?: ScoreAttackRuleType }): ScoreAttackVerificationTier {
+  if (input.ocrStatus === 'failed' || input.ocrStatus === 'rate_limited' || !('extracted' in input)) return 'needs_review_manual_input';
+  const { extracted: e, checks: c } = input;
+  if (e.exScore === null || !Number.isInteger(e.exScore) || e.exScore < 0 || e.exScore > 10000
+    || (e.missCount !== null && (!Number.isInteger(e.missCount) || e.missCount < 0 || e.missCount > 5000))
+    || !c.withinNotesLimit || !c.exScoreFormulaMatch || e.confidence === 'low'
+    || (input.ruleType === 'miss_count' && (e.missCount === null || !c.missCountFormulaMatch))) return 'needs_review_manual_input';
+  if (input.ocrStatus === 'verified' && c.missCountFormulaMatch && e.missCount !== null) return 'auto_approved';
+  return 'needs_review_with_defaults';
 }

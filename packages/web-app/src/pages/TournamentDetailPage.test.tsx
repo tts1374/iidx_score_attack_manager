@@ -2,10 +2,13 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { TournamentDetailItem } from '@iidx/db';
+import type { TournamentDetailChart, TournamentDetailItem } from '@iidx/db';
 import QRCode from 'qrcode';
 
 import { TournamentDetailPage, type TournamentDetailReturnSignal } from './TournamentDetailPage';
+import { sha256Hex } from '@iidx/shared';
+import { ScoreDraftStore, type SavedScoreDraft } from '../services/score-draft';
+import { ScoreAttackClientError } from '../services/score-attack-client';
 
 vi.mock('qrcode', () => ({
   default: {
@@ -22,6 +25,7 @@ const serviceMocks = vi.hoisted(() => ({
     markTournamentPublishRetryable: vi.fn(),
     markEvidenceSendCompleted: vi.fn(),
     markEvidenceSendPending: vi.fn(),
+    getOrCreateBrowserId: vi.fn(),
   },
   publicCatalogClient: {
     isAvailable: vi.fn(),
@@ -30,7 +34,9 @@ const serviceMocks = vi.hoisted(() => ({
   },
   opfs: {
     readFile: vi.fn(),
+    writeFileAtomic: vi.fn(), fileExists: vi.fn(), deleteFile: vi.fn(),
   },
+  scoreAttackClient: { isAvailable: vi.fn(), getTournament: vi.fn(), submitScore: vi.fn() },
 }));
 
 vi.mock('../services/context', () => ({
@@ -359,6 +365,8 @@ describe('TournamentDetailPage', () => {
     expect(screen.getByTestId('tournament-summary-relative-detail').textContent).toBe('残り2日');
     expect(screen.getByTestId('tournament-summary-incomplete-unregistered-detail').textContent).toContain('1');
     expect(screen.getByTestId('tournament-summary-incomplete-unshared-detail').textContent).toContain('1');
+    expect(serviceMocks.scoreAttackClient.submitScore).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: '画像付きで共有' })).toBeNull();
   });
 
   it('uses one-column mobile layout and places actions in the status row', () => {
@@ -970,5 +978,212 @@ describe('TournamentDetailPage', () => {
     expect(copiedText).toContain('スコアタ開催します！ #SCOREATTACK');
     expect(copiedText).toContain('/import/confirm?p=');
     expect(copiedText).toContain('\n');
+  });
+  describe('online footer submission and independent image sharing', () => {
+    const onlineCharts = detail.charts.slice(1).map(chart => ({ ...chart, notes: 1000, remoteSongId: `remote-${chart.chartId}` }));
+    let files: Map<string, Uint8Array>;
+    let store: ScoreDraftStore;
+    const evidenceBytes = new Uint8Array([1, 2, 3]);
+    const uploadBytes = new Uint8Array([82, 73, 70, 70, 11, 32]);
+    const image = new Blob([uploadBytes], { type: 'image/webp' });
+    const path = (chartId: number) => `evidences/${detail.tournamentUuid}/${chartId}.jpg`;
+    const openOnline = (charts: TournamentDetailChart[] = onlineCharts) => renderPage({ remoteTournamentId: 'remote-1', charts });
+    const response = (status = 'approved') => ({ submission: { status } });
+    const savedFor = (chartId: number) => store.load(detail.tournamentUuid, chartId, 'remote-1');
+    beforeEach(async () => {
+      files = new Map(onlineCharts.map(chart => [path(chart.chartId), evidenceBytes]));
+      serviceMocks.appDb.getEvidenceRelativePath.mockImplementation(async (_uuid: string, chartId: number) => path(chartId));
+      serviceMocks.appDb.getEvidenceRecord.mockImplementation(async (_uuid: string, chartId: number) => ({
+        sha256: sha256Hex(evidenceBytes), updateSeq: onlineCharts.find(chart => chart.chartId === chartId)?.updateSeq,
+        fileDeleted: false, needsSend: true,
+      }));
+      serviceMocks.appDb.getOrCreateBrowserId.mockResolvedValue('browser-1');
+      serviceMocks.opfs.fileExists.mockImplementation(async (path: string) => files.has(path));
+      serviceMocks.opfs.readFile.mockImplementation(async (path: string) => {
+        if (!files.has(path)) throw new Error('missing file');
+        return files.get(path)!;
+      });
+      serviceMocks.opfs.writeFileAtomic.mockImplementation(async (path: string, bytes: Uint8Array) => { files.set(path, bytes.slice()); });
+      serviceMocks.opfs.deleteFile.mockImplementation(async (path: string) => { files.delete(path); });
+      serviceMocks.scoreAttackClient.isAvailable.mockReturnValue(true);
+      serviceMocks.scoreAttackClient.submitScore.mockReset().mockResolvedValue(response());
+      serviceMocks.scoreAttackClient.getTournament.mockReset().mockResolvedValue({ tournament: {
+        songs: onlineCharts.map(chart => ({ ...chart, id: `resolved-${chart.chartId}` })),
+      } });
+      store = new ScoreDraftStore(serviceMocks.appDb as never, serviceMocks.opfs as never);
+      for (const chart of onlineCharts) {
+        const saved: SavedScoreDraft = { bytes: uploadBytes, image, draft: {
+          version: 1, verificationTier: 'auto_approved', revision: `revision-${chart.chartId}`, remoteTournamentId: 'remote-1',
+          evidenceSha256: sha256Hex(evidenceBytes), evidenceUpdateSeq: chart.updateSeq,
+          imageSha256: sha256Hex(uploadBytes), mimeType: 'image/webp', submissionStatus: null,
+          payload: { djName: 'PLAYER', playEnv: 'AC', playOption: 'RANDOM', exScore: 1800, missCount: 3,
+            pgreat: 850, great: 100, bad: 1, poor: 2, isManualEdited: false, ocrStatus: 'verified',
+            ocrToken: `signed-${chart.chartId}`, ocrExScore: 1800, ocrMissCount: 3 },
+        } };
+        await store.save(detail.tournamentUuid, chart.chartId, saved);
+      }
+    });
+
+    it('keeps the existing top share control and places both independent actions in the fixed footer', async () => {
+      openOnline();
+      const footer = document.querySelector('.detailSubmitBarInner') as HTMLElement;
+      expect(within(footer).getByRole('button', { name: '画像付きで共有' })).toBeTruthy();
+      const submit = within(footer).getByRole('button', { name: '提出する（未提出 2曲）' }) as HTMLButtonElement;
+      await waitFor(() => expect(submit.disabled).toBe(false));
+      expect(screen.getByTestId('tournament-detail-share-button').textContent).toBe('大会情報を共有（QR）');
+      expect(document.querySelectorAll('.detailSubmitPrimaryButton')).toHaveLength(2);
+      expect(document.querySelectorAll('.detailSubmitSubInfo')).toHaveLength(1);
+    });
+
+    it.each(['defaults', 'image-only'] as const)('shows concise score lines for %s drafts', async mode => {
+      const saved = (await savedFor(102))!;
+      const { ocrToken: _ocrToken, ...payload } = saved.draft.payload;
+      await store.save(detail.tournamentUuid, 102, { ...saved, draft: { ...saved.draft,
+        verificationTier: mode === 'defaults' ? 'needs_review_with_defaults' : 'needs_review_manual_input',
+        payload: { ...payload, ocrStatus: 'mismatch',
+          ...(mode === 'image-only' ? { exScore: null, missCount: null, ocrExScore: null, ocrMissCount: null, pgreat: null, great: null, bad: null, poor: null } : {}) },
+      } });
+      openOnline();
+      await screen.findByText(mode === 'defaults' ? '⚠ 要検証(仮値)' : '✕ 要検証(入力待)');
+      expect(screen.getAllByText('EX 1800 / MISS 3')).toHaveLength(mode === 'defaults' ? 2 : 1);
+      if (mode === 'image-only') expect(screen.getByText('画像のみで提出')).toBeTruthy();
+      expect(document.body.textContent).not.toContain('仮値 EX');
+      expect(document.body.textContent).not.toContain('画像のみ提出（主催者が入力）');
+    });
+
+    it('submits sequentially with identical upload bytes and offers only results and close on completion', async () => {
+      let finishFirst!: (value: unknown) => void;
+      serviceMocks.scoreAttackClient.submitScore.mockReturnValueOnce(new Promise(resolve => { finishFirst = resolve; }))
+        .mockResolvedValueOnce(response('needs_review'));
+      openOnline();
+      const submit = screen.getByTestId('tournament-detail-online-submit') as HTMLButtonElement;
+      await waitFor(() => expect(submit.disabled).toBe(false));
+      await userEvent.click(submit);
+      expect(serviceMocks.scoreAttackClient.submitScore).toHaveBeenCalledTimes(1);
+      expect(submit.disabled).toBe(true);
+      finishFirst(response());
+      const dialog = await screen.findByTestId('tournament-detail-online-complete');
+      expect(within(dialog).getByText('2曲を提出しました。自動承認 1曲・確認待ち 1曲。')).toBeTruthy();
+      expect(within(dialog).getAllByRole('button')).toHaveLength(1);
+      expect(within(dialog).getByRole('button', { name: '閉じる' })).toBeTruthy();
+      expect(within(dialog).getByRole('link', { name: '結果発表を見る' }).getAttribute('href')).toBe('/iidx_score_attack_manager/tournaments/remote-1/results');
+      expect(within(dialog).queryByText(/共有|コピー/)).toBeNull();
+      const calls = serviceMocks.scoreAttackClient.submitScore.mock.calls;
+      expect(calls.map(call => call[2].payload.songId)).toEqual(['remote-101', 'remote-102']);
+      for (const call of calls) {
+        expect(call[0]).toBe('remote-1');
+        expect(call[1]).toBe('browser-1');
+        const read = new FileReader();
+        const buffer = new Promise<ArrayBuffer>(resolve => { read.onload = () => resolve(read.result as ArrayBuffer); });
+        read.readAsArrayBuffer(call[2].image);
+        expect(new Uint8Array(await buffer)).toEqual(uploadBytes);
+      }
+      expect((await savedFor(101))!.draft.submissionStatus).toBe('approved');
+      expect((await savedFor(102))!.draft.submissionStatus).toBe('needs_review');
+      expect(serviceMocks.appDb.markEvidenceSendCompleted).not.toHaveBeenCalled();
+      await userEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
+      await waitFor(() => expect(screen.queryByTestId('tournament-detail-online-complete')).toBeNull());
+      expect((screen.getByRole('button', { name: '画像付きで共有' }) as HTMLButtonElement).disabled).toBe(false);
+      expect(screen.getByRole('button', { name: 'もう一度提出する' })).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: '画像付きで共有' }));
+      await waitFor(() => expect(serviceMocks.appDb.markEvidenceSendCompleted).toHaveBeenCalledWith(detail.tournamentUuid, [101]));
+      expect((await savedFor(101))!.draft.submissionStatus).toBe('approved');
+      expect((await savedFor(102))!.draft.submissionStatus).toBe('needs_review');
+    });
+
+    it('retains each success on partial failure and retries only the failed chart', async () => {
+      serviceMocks.scoreAttackClient.submitScore.mockResolvedValueOnce(response()).mockRejectedValueOnce(new Error('network'));
+      openOnline();
+      const submit = screen.getByTestId('tournament-detail-online-submit') as HTMLButtonElement;
+      await waitFor(() => expect(submit.disabled).toBe(false));
+      await userEvent.click(submit);
+      const dialog = await screen.findByTestId('tournament-detail-online-complete');
+      expect((await savedFor(101))!.draft.submissionStatus).toBe('approved');
+      expect((await savedFor(102))!.draft.submissionStatus).toBeNull();
+      await userEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
+      await waitFor(() => expect(screen.queryByTestId('tournament-detail-online-complete')).toBeNull());
+      expect(screen.getByRole('alert').textContent).toContain('1曲を提出できませんでした');
+      await userEvent.click(screen.getByRole('button', { name: '提出する（未提出 1曲）' }));
+      await screen.findByTestId('tournament-detail-online-complete');
+      expect(serviceMocks.scoreAttackClient.submitScore).toHaveBeenCalledTimes(3);
+      expect(serviceMocks.scoreAttackClient.submitScore.mock.calls[2]![2].payload.songId).toBe('remote-102');
+    });
+
+    it('safely resolves missing song IDs from the remote chart mapping', async () => {
+      openOnline(onlineCharts.map(chart => ({ ...chart, remoteSongId: null })));
+      const submit = screen.getByTestId('tournament-detail-online-submit') as HTMLButtonElement;
+      await waitFor(() => expect(submit.disabled).toBe(false));
+      await userEvent.click(submit);
+      await screen.findByTestId('tournament-detail-online-complete');
+      expect(serviceMocks.scoreAttackClient.getTournament).toHaveBeenCalledTimes(1);
+      expect(serviceMocks.scoreAttackClient.submitScore.mock.calls.map(call => call[2].payload.songId)).toEqual(['resolved-101', 'resolved-102']);
+    });
+
+    it('tracks a failed resubmission as pending while retaining other successful resubmissions', async () => {
+      for (const chart of onlineCharts) {
+        const saved = (await savedFor(chart.chartId))!;
+        await store.save(detail.tournamentUuid, chart.chartId, { ...saved, draft: { ...saved.draft, submissionStatus: 'approved' } });
+      }
+      serviceMocks.scoreAttackClient.submitScore.mockResolvedValueOnce(response()).mockRejectedValueOnce(new Error('offline'));
+      openOnline();
+      const submit = screen.getByTestId('tournament-detail-online-submit') as HTMLButtonElement;
+      await waitFor(() => expect(submit.textContent).toBe('もう一度提出する'));
+      await userEvent.click(submit);
+      const dialog = await screen.findByTestId('tournament-detail-online-complete');
+      await userEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
+      await waitFor(() => expect(screen.queryByTestId('tournament-detail-online-complete')).toBeNull());
+      expect((await savedFor(102))!.draft.submissionStatus).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: '提出する（未提出 1曲）' }));
+      await screen.findByTestId('tournament-detail-online-complete');
+      expect(serviceMocks.scoreAttackClient.submitScore.mock.calls.map(call => call[2].payload.songId)).toEqual(['remote-101', 'remote-102', 'remote-102']);
+    });
+
+    it('reports missing drafts before submitting and preserves unsubmitted state when closed', async () => {
+      files.delete(`${path(101)}.submission`);
+      openOnline();
+      const submit = screen.getByTestId('tournament-detail-online-submit') as HTMLButtonElement;
+      await waitFor(() => expect(submit.disabled).toBe(false));
+      await userEvent.click(submit);
+      expect((await screen.findByRole('alert')).textContent).toContain('「Song B」の画像登録画面');
+      expect(serviceMocks.scoreAttackClient.submitScore).not.toHaveBeenCalled();
+      cleanup();
+      serviceMocks.scoreAttackClient.submitScore.mockRejectedValue(new ScoreAttackClientError('api', 'closed', 'FORBIDDEN', 403));
+      openOnline([onlineCharts[1]!]);
+      await waitFor(() => expect((screen.getByTestId('tournament-detail-online-submit') as HTMLButtonElement).disabled).toBe(false));
+      await userEvent.click(screen.getByTestId('tournament-detail-online-submit'));
+      expect((await screen.findByRole('alert')).textContent).toContain('提出受付は終了');
+      expect((await savedFor(102))!.draft.submissionStatus).toBeNull();
+      expect(screen.queryByTestId('tournament-detail-online-complete')).toBeNull();
+    });
+
+    it.each(['share', 'fallback'] as const)('shares score text and results URL through %s without changing online pending state', async mode => {
+      const share = mode === 'share' ? mockWebShareAvailable().share : null;
+      openOnline();
+      await waitFor(() => expect((screen.getByTestId('tournament-detail-online-submit') as HTMLButtonElement).disabled).toBe(false));
+      await userEvent.click(screen.getByRole('button', { name: '画像付きで共有' }));
+      await waitFor(() => expect(serviceMocks.appDb.markEvidenceSendCompleted).toHaveBeenCalledWith(detail.tournamentUuid, [101]));
+      const text = share ? share.mock.calls[0]![0].text : (navigator.clipboard.writeText as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+      expect(text).toContain('#SCOREATTACK');
+      expect(text).toContain('Song B [SPH ☆10]');
+      expect(text).toContain('EX SCORE: 1800 (MAX-200 / AAA+22) / BP: 3');
+      expect(text).toContain(`結果ページ: ${window.location.origin}/iidx_score_attack_manager/tournaments/remote-1/results`);
+      expect((await savedFor(101))!.draft.submissionStatus).toBeNull();
+      expect(screen.getByRole('button', { name: '提出する（未提出 2曲）' })).toBeTruthy();
+      expect(serviceMocks.scoreAttackClient.submitScore).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByTestId('tournament-detail-online-submit'));
+      await screen.findByTestId('tournament-detail-online-complete');
+      expect(serviceMocks.scoreAttackClient.submitScore).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks to save a missing score draft before sharing incomplete score text', async () => {
+      files.delete(`${path(101)}.submission`);
+      const { share } = mockWebShareAvailable();
+      openOnline();
+      await waitFor(() => expect((screen.getByTestId('tournament-detail-online-submit') as HTMLButtonElement).disabled).toBe(false));
+      await userEvent.click(screen.getByRole('button', { name: '画像付きで共有' }));
+      expect((await screen.findByRole('alert')).textContent).toContain('「Song B」の画像登録画面');
+      expect(share).not.toHaveBeenCalled();
+      expect(serviceMocks.appDb.markEvidenceSendCompleted).not.toHaveBeenCalled();
+    });
   });
 });

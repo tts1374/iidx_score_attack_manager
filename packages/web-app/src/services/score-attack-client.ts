@@ -52,7 +52,7 @@ const tournament = shape({ ...tournamentFields, isAcceptingSubmissions: boolean,
 const tournamentResponse = shape({ tournament });
 const submissionFields = {
   id: string, tournamentId: string, songId: string, djName: string, playEnv: env, playOption: nullable(option),
-  exScore: number, missCount: nullable(number), status, ocrVerified: boolean, imageUrl: nullable(string), updatedAt: string,
+  exScore: nullable(number), missCount: nullable(number), status, ocrVerified: boolean, imageUrl: nullable(string), updatedAt: string,
 };
 const submission = shape({
   ...submissionFields, pgreat: nullable(number), great: nullable(number), bad: nullable(number), poor: nullable(number),
