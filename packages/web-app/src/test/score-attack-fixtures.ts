@@ -81,3 +81,63 @@ export const results: RankingResponse = {
     },
   ],
 };
+
+/** Five players and three charts shared by layout tests and isolated previews. */
+const resultPlayers = ['2TEN', 'RIVAL', 'NEON', 'SYUN', 'KAZE'];
+const resultScores = [[1812, 1745, 1613, 1490, 1500], [1640, 1608, 1513, 1500, 1612], [1390, 1445, 1589, 1590]];
+export const richResults: RankingResponse = {
+  tournament: {
+    ...results.tournament,
+    title: '週末スコアタ杯 #12',
+    organizerName: '2TEN',
+    participantCount: 5,
+    approvedSubmissionCount: 14,
+  },
+  songRankings: resultScores.map((scores, songIndex) => ({
+    song: {
+      ...results.songRankings[0]!.song,
+      id: `s${songIndex + 1}`,
+      title: ['scar in the earth', 'V', 'AA'][songIndex]!,
+      difficulty: (['ANOTHER', 'HYPER', 'LEGGENDARIA'] as const)[songIndex]!,
+      level: ['9', '10', '12'][songIndex]!,
+    },
+    entries: scores.map((exScore, playerIndex) => {
+      const sorted = [...scores].sort((a, b) => b - a);
+      const rank = sorted.indexOf(exScore) + 1;
+      return {
+        ...results.songRankings[0]!.entries[0]!,
+        submissionId: `s${songIndex + 1}-p${playerIndex}`,
+        djName: resultPlayers[playerIndex]!,
+        playEnv: playerIndex % 2 === 0 ? 'AC' as const : 'INF' as const,
+        playOption: playerIndex === 1 ? 'RANDOM' as const : 'R-RANDOM' as const,
+        rank,
+        exScore,
+        maxDiff: exScore - 2000,
+        aaaDiff: exScore - 1778,
+        rankGrade: exScore >= 1778 ? 'AAA' as const : exScore >= 1556 ? 'AA' as const : 'A' as const,
+        missCount: [1, 4, 2, 9, 12][playerIndex]!,
+        diffFromAbove: rank === 1 ? null : exScore - sorted[rank - 2]!,
+      };
+    }).sort((a, b) => a.rank - b.rank),
+  })),
+  overallRanking: resultPlayers.map((djName, index) => {
+    const songBreakdown = resultScores.flatMap((scores, songIndex) => {
+      const exScore = scores[index];
+      return exScore === undefined ? [] : [{ songId: `s${songIndex + 1}`, exScore, missCount: [1, 4, 2, 9, 12][index]!, rank: [...scores].sort((a, b) => b - a).indexOf(exScore) + 1 }];
+    });
+    const totalExScore = songBreakdown.reduce((sum, part) => sum + part.exScore, 0);
+    return {
+      ...results.overallRanking[0]!,
+      rank: index + 1,
+      djName,
+      playEnv: index % 2 === 0 ? 'AC' as const : 'INF' as const,
+      playOption: index === 1 ? 'RANDOM' as const : 'R-RANDOM' as const,
+      participatedSongs: songBreakdown.length,
+      totalNotes: songBreakdown.length * 1000,
+      totalExScore,
+      maxDiff: totalExScore - songBreakdown.length * 2000,
+      diffFromAbove: [null, -44, -83, -135, -1468][index]!,
+      songBreakdown,
+    };
+  }),
+};
