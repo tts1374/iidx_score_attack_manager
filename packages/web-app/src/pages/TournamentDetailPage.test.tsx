@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TournamentDetailChart, TournamentDetailItem } from '@iidx/db';
 import QRCode from 'qrcode';
@@ -1185,5 +1185,50 @@ describe('TournamentDetailPage', () => {
       expect(share).not.toHaveBeenCalled();
       expect(serviceMocks.appDb.markEvidenceSendCompleted).not.toHaveBeenCalled();
     });
+  });
+});
+
+
+describe('online top navigation', () => {
+  beforeEach(() => { sessionStorage.clear(); });
+  afterEach(() => { cleanup(); sessionStorage.clear(); });
+  it('shows results but hides admin when both credentials are missing', () => {
+    renderPage({ remoteTournamentId: 't1', adminToken: null });
+    expect(screen.getByRole('link', { name: '集計結果を見る' }).getAttribute('href')).toContain('/tournaments/t1/results');
+    expect(screen.queryByRole('link', { name: '主催者管理' })).toBeNull();
+  });
+  it('recognizes a persisted organizer token and synchronizes it without a URL fragment', () => {
+    renderPage({ remoteTournamentId: 't1', adminToken: 'persisted-token' });
+    const link = screen.getByRole('link', { name: '主催者管理' });
+    expect(link.getAttribute('href')).toContain('/tournaments/t1/admin');
+    expect(link.getAttribute('href')).not.toContain('#token');
+    expect(sessionStorage.getItem('iidx:sa:admin-token:t1')).toBe('persisted-token');
+  });
+  it('recognizes an external-link session token without a persisted token', () => {
+    sessionStorage.setItem('iidx:sa:admin-token:t1', 'secret');
+    renderPage({ remoteTournamentId: 't1', adminToken: null });
+    expect(screen.getByRole('link', { name: '主催者管理' }).getAttribute('href')).toContain('/tournaments/t1/admin');
+  });
+  it('preserves the existing session credential when a persisted token is also present', () => {
+    sessionStorage.setItem('iidx:sa:admin-token:t1', 'session-token');
+    renderPage({ remoteTournamentId: 't1', adminToken: 'persisted-token' });
+    const link = screen.getByRole('link', { name: '主催者管理' });
+    link.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    fireEvent.click(link);
+    expect(sessionStorage.getItem('iidx:sa:admin-token:t1')).toBe('session-token');
+  });
+  it.each(['主催者管理', '集計結果を見る'])('restores the persisted credential on %s navigation if session storage was cleared', (name) => {
+    renderPage({ remoteTournamentId: 't1', adminToken: 'persisted-token' });
+    const link = screen.getByRole('link', { name });
+    sessionStorage.clear();
+    link.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    fireEvent.click(link);
+    expect(sessionStorage.getItem('iidx:sa:admin-token:t1')).toBe('persisted-token');
+    expect(link.getAttribute('href')).not.toContain('#token');
+  });
+  it('does not add navigation for offline tournaments', () => {
+    renderPage();
+    expect(screen.queryByRole('link', { name: '集計結果を見る' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '主催者管理' })).toBeNull();
   });
 });

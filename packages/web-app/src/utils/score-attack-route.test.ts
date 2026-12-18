@@ -1,13 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildScoreAttackAdminPath, buildScoreAttackResultsPath, captureScoreAttackAdminToken,
-  matchScoreAttackAdminPath, matchScoreAttackResultsPath, readScoreAttackAdminToken, scoreAttackAdminTokenKey,
+  matchScoreAttackAdminPath, matchScoreAttackResultsPath, readScoreAttackAdminToken, scoreAttackAdminTokenKey, writeScoreAttackAdminToken,
 } from './score-attack-route';
 
 beforeEach(() => { window.history.replaceState(null, '', '/'); sessionStorage.clear(); });
 afterEach(() => { vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
 
 describe('Score Attack routes', () => {
+  it('writes tokens without changing their bytes or another tournament credential', () => {
+    writeScoreAttackAdminToken('id', 'sample+token');
+    writeScoreAttackAdminToken('other', 'other-token');
+    expect(readScoreAttackAdminToken('id')).toBe('sample+token');
+    expect(readScoreAttackAdminToken('other')).toBe('other-token');
+  });
+
+  it.each(['', '   ', '\t\n'])('does not overwrite credentials with a blank token %j', (token) => {
+    sessionStorage.setItem(scoreAttackAdminTokenKey('id'), 'existing-token');
+    writeScoreAttackAdminToken('id', token);
+    expect(readScoreAttackAdminToken('id')).toBe('existing-token');
+    writeScoreAttackAdminToken('other', token);
+    expect(readScoreAttackAdminToken('other')).toBeNull();
+  });
+
+  it('ignores token write failures when session storage is blocked', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage blocked'); });
+    expect(() => writeScoreAttackAdminToken('id', 'token')).not.toThrow();
+    expect(readScoreAttackAdminToken('id')).toBeNull();
+  });
+
   it.each(['', '/app', '/app/'])('builds and matches paths under base %s', (base) => {
     const admin = buildScoreAttackAdminPath('id & 日本語', base);
     const results = buildScoreAttackResultsPath('id & 日本語', base);

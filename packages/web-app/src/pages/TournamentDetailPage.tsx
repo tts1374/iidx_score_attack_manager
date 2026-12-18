@@ -41,7 +41,7 @@ import { TournamentSummaryCard } from '../components/TournamentSummaryCard';
 import { ScoreDraftStore, type SavedScoreDraft } from '../services/score-draft';
 import { buildScoreShareText } from '../services/score-share';
 import { ScoreAttackClientError } from '../services/score-attack-client';
-import { buildScoreAttackResultsPath } from '../utils/score-attack-route';
+import { buildScoreAttackResultsPath, buildScoreAttackAdminPath, readScoreAttackAdminToken, writeScoreAttackAdminToken } from '../utils/score-attack-route';
 import { validateSubmissionBounds } from '@iidx/shared';
 
 export type TournamentDetailReturnReason = 'back' | 'saved' | 'replaced' | 'shared';
@@ -654,6 +654,15 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
   const [publicationBusy, setPublicationBusy] = React.useState(false);
   const [publicationNotice, setPublicationNotice] = React.useState<ShareNotice | null>(null);
   const online = props.detail.remoteTournamentId != null;
+  const remoteTournamentId = props.detail.remoteTournamentId;
+  const persistedAdminToken = props.detail.adminToken;
+  const hasAdminToken = online && Boolean(readScoreAttackAdminToken(remoteTournamentId!) || persistedAdminToken?.trim());
+  const syncAdminToken = React.useCallback(() => {
+    if (remoteTournamentId != null && persistedAdminToken && !readScoreAttackAdminToken(remoteTournamentId)) {
+      writeScoreAttackAdminToken(remoteTournamentId, persistedAdminToken);
+    }
+  }, [remoteTournamentId, persistedAdminToken]);
+  React.useEffect(syncAdminToken, [syncAdminToken]);
   const draftStore = React.useMemo(() => new ScoreDraftStore(appDb, opfs), [appDb, opfs]);
   const [scoreDrafts, setScoreDrafts] = React.useState<Record<number, SavedScoreDraft>>({});
   const [draftsLoading, setDraftsLoading] = React.useState(online);
@@ -1515,6 +1524,10 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
           ) : null
         }
       />
+      {online && <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+        <Button variant="outlined" href={buildScoreAttackResultsPath(props.detail.remoteTournamentId!)} onClick={syncAdminToken}>{t('sa_ui.view_results')}</Button>
+        {hasAdminToken && <Button variant="outlined" href={buildScoreAttackAdminPath(props.detail.remoteTournamentId!)} onClick={syncAdminToken}>{t('score_attack.admin.title')}</Button>}
+      </Stack>}
       {showPublicationSection ? (
         <section className="detailCard" data-testid="tournament-detail-publication-panel">
           <Stack
@@ -1942,7 +1955,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
           {onlineComplete?.imageOnly ? <Typography>{t('score_attack.tiers.image_only_count', { count: onlineComplete.imageOnly })}</Typography> : null}
         </DialogContent>
         <DialogActions>
-          <Button href={online ? buildScoreAttackResultsPath(props.detail.remoteTournamentId!) : undefined}>{t('score_attack.batch.view_results')}</Button>
+          <Button href={online ? buildScoreAttackResultsPath(props.detail.remoteTournamentId!) : undefined} onClick={syncAdminToken}>{t('score_attack.batch.view_results')}</Button>
           <Button onClick={() => setOnlineComplete(null)}>{t('common.close')}</Button>
         </DialogActions>
       </Dialog>

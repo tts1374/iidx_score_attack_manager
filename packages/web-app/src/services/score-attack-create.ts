@@ -2,6 +2,7 @@ import type { AppDatabase } from '@iidx/db';
 import type { ScoreAttackSongInput } from '@iidx/shared';
 import { buildCreateTournamentInput, resolveSelectedChartOption, type CreateTournamentDraft } from '../pages/create-tournament-draft';
 import { ScoreAttackClientError, type ScoreAttackClient } from './score-attack-client';
+import { writeScoreAttackAdminToken } from '../utils/score-attack-route';
 
 /** API success precedes local persistence, so failed requests never create local online entries. */
 export async function createOnlineTournament(
@@ -33,5 +34,6 @@ export async function createOnlineTournament(
     ...buildCreateTournamentInput(draft, songs.map((song) => song.chartId!)),
     remoteTournamentId: response.tournament.id, adminToken: response.adminToken, chartMetas,
   });
+  writeScoreAttackAdminToken(response.tournament.id, response.adminToken);
   return { tournamentUuid, remoteTournamentId: response.tournament.id, adminToken: response.adminToken };
 }
