@@ -60,3 +60,8 @@ export function captureScoreAttackAdminToken(): void {
 export function readScoreAttackAdminToken(tournamentId: string): string | null {
   try { return window.sessionStorage.getItem(scoreAttackAdminTokenKey(tournamentId)); } catch { return null; }
 }
+
+export function writeScoreAttackAdminToken(tournamentId: string, token: string): void {
+  if (!token.trim()) return;
+  try { window.sessionStorage.setItem(scoreAttackAdminTokenKey(tournamentId), token); } catch { /* Storage may be blocked. */ }
+}

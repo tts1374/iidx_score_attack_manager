@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createOnlineTournament } from './score-attack-create';
 import { createInitialTournamentDraft } from '../pages/create-tournament-draft';
 import type { ScoreAttackTournamentCreateResponse } from '@iidx/shared';
+import { readScoreAttackAdminToken } from '../utils/score-attack-route';
+
+beforeEach(() => { sessionStorage.clear(); });
+afterEach(() => { vi.restoreAllMocks(); sessionStorage.clear(); });
 
 function setup() {
   const draft = createInitialTournamentDraft('2026-12-14');
@@ -30,6 +34,23 @@ describe('online tournament creation', () => {
       chartMetas: [{ chartId: 101, remoteSongId: 'remote-song', ruleType: 'miss_count', notes: 1234 }] }));
     expect(client.createTournament.mock.invocationCallOrder[0]).toBeLessThan(appDb.createTournament.mock.invocationCallOrder[0]!);
     expect(result).toEqual({ tournamentUuid: draft.tournamentUuid, remoteTournamentId: 'remote', adminToken: 'synthetic-token' });
+    expect(readScoreAttackAdminToken('remote')).toBe(response.adminToken);
+  });
+
+  it('still creates the tournament when session storage is unavailable', async () => {
+    const { draft, client, appDb } = setup();
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage blocked'); });
+    await expect(createOnlineTournament(draft, client, appDb)).resolves.toMatchObject({ tournamentUuid: draft.tournamentUuid });
+    expect(appDb.createTournament).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(readScoreAttackAdminToken('remote')).toBeNull();
+  });
+
+  it('does not save the session token if local persistence fails', async () => {
+    const { draft, client, appDb } = setup();
+    appDb.createTournament.mockRejectedValue(new Error('database failed'));
+    await expect(createOnlineTournament(draft, client, appDb)).rejects.toThrow('database failed');
+    expect(readScoreAttackAdminToken('remote')).toBeNull();
   });
 
   it('does not save locally when the API fails or is unavailable', async () => {
