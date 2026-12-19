@@ -456,6 +456,7 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
   const [profileSaving, setProfileSaving] = React.useState(false);
   const [profileFeedback, setProfileFeedback] = React.useState<'saved' | 'failed' | null>(null);
   const [browserCopyResult, setBrowserCopyResult] = React.useState<'copied' | 'failed' | null>(null);
+  const djNameTooLong = Array.from(profile.djName.trim()).length > 12;
   React.useEffect(() => {
     let active = true;
     void Promise.all([props.playerSettingsDb.getPlayerProfile(), props.playerSettingsDb.getOrCreateBrowserId()])
@@ -837,8 +838,8 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
       <Card variant="outlined" sx={cardSx} data-testid="settings-player-card">
         <Typography variant="h6" component="h2" fontWeight={700}>{t('score_attack.player.title')}</Typography>
         <TextField size="small" label={t('score_attack.player.dj_name')} value={profile.djName}
-          disabled={!profileLoaded || profileSaving} inputProps={{ maxLength: 12 }}
-          error={profile.djName.length > 12} helperText={profile.djName.length > 12 ? t('score_attack.player.dj_name_limit') : undefined}
+          disabled={!profileLoaded || profileSaving}
+          error={djNameTooLong} helperText={djNameTooLong ? t('score_attack.player.dj_name_limit') : undefined}
           onChange={(event) => { setProfile({ ...profile, djName: event.target.value }); setProfileFeedback(null); }} />
         <TextField size="small" select label={t('score_attack.player.default_play_env')} value={profile.defaultPlayEnv}
           disabled={!profileLoaded || profileSaving}
@@ -847,7 +848,7 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
           <MenuItem value="AC">{t('score_attack.player.env_ac')}</MenuItem>
           <MenuItem value="INF">{t('score_attack.player.env_inf')}</MenuItem>
         </TextField>
-        <Button variant="outlined" disabled={!profileLoaded || profileSaving || profile.djName.length > 12}
+        <Button variant="outlined" disabled={!profileLoaded || profileSaving || djNameTooLong}
           onClick={() => {
             setProfileSaving(true); setProfileFeedback(null);
             void props.playerSettingsDb.setPlayerProfile({ ...profile, djName: profile.djName.trim() })

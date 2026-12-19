@@ -503,4 +503,33 @@ describe('SettingsPage', () => {
     expect(onResetLocalData).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByTestId('settings-reset-final-dialog')).toBeNull());
   });
+
+  it('validates DJ NAME by trimmed Unicode code points without maxLength truncation', async () => {
+    const user = userEvent.setup();
+    const props = createProps();
+    render(<SettingsPage {...props} />);
+
+    const playerCard = screen.getByTestId('settings-player-card');
+    const djNameInput = within(playerCard).getByLabelText(i18n.t('score_attack.player.dj_name')) as HTMLInputElement;
+    const saveButton = within(playerCard).getByRole('button', { name: i18n.t('score_attack.player.save') }) as HTMLButtonElement;
+    await waitFor(() => expect(djNameInput.disabled).toBe(false));
+
+    expect(djNameInput.getAttribute('maxlength')).toBeNull();
+
+    const twelveCodePoints = '🎵'.repeat(12);
+    fireEvent.change(djNameInput, { target: { value: `  ${twelveCodePoints}  ` } });
+    expect(within(playerCard).queryByText(i18n.t('score_attack.player.dj_name_limit'))).toBeNull();
+    expect(saveButton.disabled).toBe(false);
+
+    await user.click(saveButton);
+    expect(props.playerSettingsDb.setPlayerProfile).toHaveBeenCalledWith({
+      djName: twelveCodePoints,
+      defaultPlayEnv: 'AC',
+    });
+    await waitFor(() => expect(saveButton.disabled).toBe(false));
+
+    fireEvent.change(djNameInput, { target: { value: '🎵'.repeat(13) } });
+    expect(within(playerCard).getByText(i18n.t('score_attack.player.dj_name_limit'))).toBeTruthy();
+    expect(saveButton.disabled).toBe(true);
+  });
 });
