@@ -9,6 +9,7 @@ import { TournamentDetailPage, type TournamentDetailReturnSignal } from './Tourn
 import { sha256Hex } from '@iidx/shared';
 import { ScoreDraftStore, type SavedScoreDraft } from '../services/score-draft';
 import { ScoreAttackClientError } from '../services/score-attack-client';
+import { PublicCatalogClientError } from '../services/public-catalog-client';
 
 vi.mock('qrcode', () => ({
   default: {
@@ -125,6 +126,7 @@ function renderPage(
   options: {
     debugModeEnabled?: boolean;
     onOpenSubmit?: (chartId: number) => void;
+    onOpenSettings?: () => void;
     onUpdated?: () => Promise<void> | void;
     onReportDebugError?: (errorMessage: string | null) => void;
     returnSignal?: TournamentDetailReturnSignal | null;
@@ -138,7 +140,7 @@ function renderPage(
       todayDate={todayDate}
       onOpenSubmit={options.onOpenSubmit ?? (() => undefined)}
       onUpdated={options.onUpdated ?? (() => undefined)}
-      onOpenSettings={() => undefined}
+      onOpenSettings={options.onOpenSettings ?? (() => undefined)}
       debugModeEnabled={options.debugModeEnabled ?? false}
       debugLastError={null}
       onReportDebugError={options.onReportDebugError ?? (() => undefined)}
@@ -761,8 +763,73 @@ describe('TournamentDetailPage', () => {
       expect(serviceMocks.appDb.markTournamentPublishRetryable).toHaveBeenCalledWith(detail.tournamentUuid);
     });
     expect(serviceMocks.appDb.markTournamentPublished).not.toHaveBeenCalled();
-    expect(screen.getByTestId('tournament-detail-publication-notice').textContent).toContain('network failed');
+    expect(screen.getByTestId('tournament-detail-publication-notice').textContent).toBe('公開に失敗しました。しばらくしてから再試行してください。');
+    expect(screen.queryByText(/network failed/)).toBeNull();
     expect(onReportDebugError).toHaveBeenCalledWith(expect.stringContaining('network failed'));
+  });
+
+  it.each([
+    [new PublicCatalogClientError('api', 'rate limit', 'RATE_LIMITED', 429), '公開処理が混み合っています。しばらく時間をおいてから再試行してください。'],
+    [new PublicCatalogClientError('api', 'public catalog request failed with status 500.', undefined, 500), '公開に失敗しました。しばらくしてから再試行してください。'],
+  ])('shows actionable publication errors and reports raw details only to debug', async (error, message) => {
+    const report = vi.fn();
+    serviceMocks.publicCatalogClient.isAvailable.mockReturnValue(true);
+    serviceMocks.publicCatalogClient.registerTournament.mockRejectedValue(error);
+    renderPage({ publicStatus: 'retryable' }, '2026-02-10', { onReportDebugError: report });
+    await userEvent.click(screen.getByTestId('tournament-detail-publication-retry-button'));
+    expect((await screen.findByTestId('tournament-detail-publication-notice')).textContent).toBe(message);
+    expect(report).toHaveBeenCalledWith(error.message);
+    expect(screen.queryByText(error.message)).toBeNull();
+  });
+
+  it('opens settings from the chart mismatch warning', async () => {
+    const open = vi.fn();
+    renderPage({ charts: [{ ...detail.charts[0]!, resolveIssue: 'CHART_NOT_FOUND' }] }, '2026-02-10', { onOpenSettings: open });
+    expect(screen.getByRole('alert').textContent).toContain('一部譜面を曲データで確認できません。設定で曲データを更新してください。');
+    await userEvent.click(screen.getByRole('button', { name: '設定を開く' }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('isolates an unexpected share image error and offers a retry', async () => {
+    mockShareImageReady();
+    vi.mocked(QRCode.toDataURL).mockRejectedValueOnce(new Error('raw canvas failure'));
+    const report = vi.fn();
+    renderPage({}, '2026-02-10', { onReportDebugError: report });
+    await userEvent.click(screen.getByTestId('tournament-detail-share-button'));
+    expect(await screen.findByText('共有画像を作成できませんでした。この画面を閉じて、もう一度「大会情報を共有（QR）」を押してください。')).toBeTruthy();
+    expect(screen.queryByText(/raw canvas failure/)).toBeNull();
+    expect(report).toHaveBeenCalledWith('raw canvas failure');
+    expect(screen.getByRole('button', { name: '画像を保存' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it.each([
+    ['-', '対象譜面のレベルを曲データから確認できないため、共有画像を作成できません。設定で曲データを更新してから再試行してください。'],
+    ['0', '共有画像に表示できる譜面がありません。対象譜面を確認し、設定で曲データを更新してから再試行してください。'],
+  ])('explains unavailable chart levels %s with a remedy', async (level, message) => {
+    mockShareImageReady();
+    renderPage({ charts: [{ ...detail.charts[0]!, level }] });
+    await userEvent.click(screen.getByTestId('tournament-detail-share-button'));
+    expect(await screen.findByText(message)).toBeTruthy();
+  });
+
+  it.each(['unsupported', 'failed'])('guides %s sharing to the manual actions', async mode => {
+    mockShareImageReady();
+    const report = vi.fn();
+    if (mode === 'failed') {
+      mockWebShareAvailable().share.mockRejectedValueOnce(new Error('raw share failure'));
+    }
+    renderPage({}, '2026-02-10', { onReportDebugError: report });
+    await userEvent.click(screen.getByTestId('tournament-detail-share-button'));
+    await screen.findByAltText('共有画像プレビュー');
+    await userEvent.click(within(screen.getByTestId('tournament-detail-share-dialog')).getByRole('button', { name: '共有' }));
+    const message = mode === 'unsupported'
+      ? 'この環境では直接共有できません。下の「画像を保存」「投稿文をコピー」をご利用ください。'
+      : '共有できませんでした。下の「画像を保存」「投稿文をコピー」をご利用ください。';
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.getByText('画像を保存・テキストをコピー')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '画像を保存' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByText('raw share failure')).toBeNull();
+    if (mode === 'failed') expect(report).toHaveBeenCalledWith('raw share failure');
   });
 
   it('hides publication panel for imported tournaments', () => {

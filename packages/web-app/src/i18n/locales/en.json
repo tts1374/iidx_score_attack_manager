@@ -183,8 +183,8 @@
       "up_to_date": "Song data is up to date.",
       "refetch_exception": "An error occurred while downloading song data again.",
       "update_check_exception": "Exception occurred during update check.",
-      "startup_error_title": "Song master startup error",
-      "unavailable": "Song master not fetched"
+      "startup_error_title": "Could not load song data",
+      "unavailable": "Song data has not been downloaded. Download it from “Song data” in Settings."
     },
     "song_data": {
       "up_to_date": "Song data is up to date.",
@@ -213,11 +213,11 @@
       "initialization_error": "Initialization error: {{message}}"
     },
     "import": {
-      "require_song_master": "Song master is not available, so create/import cannot be used.",
-      "page_require_song_master": "Song master is not available, so Score Attack import cannot be used.",
-      "unrecognized_data": "Could not recognize import data.",
-      "qr_not_found": "No QR code found in the image.",
-      "incompatible_period": "Import failed because Score Attack period conflicts with existing Score Attacks.",
+      "require_song_master": "Song data is required to create or import tournaments. Download it from “Song data” in Settings.",
+      "page_require_song_master": "Song data is required to import tournaments. Download it from “Song data” in Settings.",
+      "unrecognized_data": "No tournament information was found to import. Check the shared link or image.",
+      "qr_not_found": "No QR code was found in the image. Choose an image showing the entire QR code.",
+      "incompatible_period": "The dates differ from the saved tournament, so it cannot be imported. Check the dates with the sender.",
       "no_change": "No changes",
       "completed": "Imported",
       "delegation": {
@@ -244,7 +244,7 @@
       "submit": "Image registration"
     },
     "create": {
-      "require_song_master": "Song master is not available, so Score Attack creation cannot be used."
+      "require_song_master": "Song data is required to create tournaments. Download it from “Song data” in Settings."
     },
     "pwa": {
       "apply_update_log": "Applying app update."
@@ -348,7 +348,7 @@
     "title": "Import Score Attack",
     "description": "You can import from a URL or image/text files.",
     "warning": {
-      "song_master_unavailable": "Score Attack import is unavailable because song master data is missing.",
+      "song_master_unavailable": "Song data is required to import tournaments. Download it from “Song data” in Settings.",
       "song_master_action": "Check updates in the \"Song data\" section on the settings screen."
     },
     "input": {
@@ -434,27 +434,27 @@
       "generic": "The operation failed. Please try again later.",
       "with_detail": "The operation failed. {{message}}"
     },
-    "unknown": "An unexpected error occurred.",
+    "unknown": "Could not complete the action. Please wait a while and try again.",
     "import": {
-      "url_invalid": "The import URL is invalid.",
-      "payload_invalid": "Failed to parse import data.",
-      "payload_too_large": "Import data size exceeds the limit.",
-      "unsupported_version": "This data version is not supported."
+      "url_invalid": "Could not read the import link. Open the latest link from the sender.",
+      "payload_invalid": "Could not read the tournament information. Import again using the latest link or file from the sender.",
+      "payload_too_large": "The tournament information is too large to import. Ask the sender to select fewer charts and share again.",
+      "unsupported_version": "This tournament information is not supported by the current app. Check for an app update and import again."
     },
     "storage": {
       "opfs_unavailable": "Storage features are not available in this environment.",
-      "quota_exceeded": "Not enough storage space to complete this operation."
+      "quota_exceeded": "Storage is full. Use “Clean up storage” in Settings to review eligible images and free up space, then try again. Deleted images cannot be restored."
     },
     "network": {
-      "offline": "You are offline, so this operation cannot be completed."
+      "offline": "You are offline. Check your internet connection and try again."
     },
     "clipboard": {
       "unavailable": "Clipboard is not available."
     },
     "image": {
-      "canvas_context_unavailable": "Failed to initialize image processing.",
-      "jpeg_encode_failed": "Failed to convert image to JPEG.",
-      "evidence_not_found": "No image found for submission."
+      "canvas_context_unavailable": "Could not prepare to load the image. Reload the page and select the image again.",
+      "jpeg_encode_failed": "Could not prepare the image for saving. Choose another image and try again.",
+      "evidence_not_found": "The image to submit was not found. Register an image for the chart again."
     }
   },
   "validation": {
@@ -532,13 +532,13 @@
       "deleted": "Deleted the public score attack."
     },
     "error": {
-      "unavailable": "Public catalog API is not configured.",
-      "rate_limited": "The public catalog API is rate limited. Please try again later.",
+      "unavailable": "Public tournaments are currently unavailable.",
+      "rate_limited": "Publishing is busy. Please wait a while and try again.",
       "publish_failed": "Publishing failed. Please try again later.",
-      "list_failed": "Failed to load the public catalog.",
-      "import_failed": "Failed to import the selected public score attack.",
-      "delete_failed": "Failed to delete the public score attack.",
-      "not_found": "The selected public score attack could not be found."
+      "list_failed": "Could not load the list. Check your connection and reload.",
+      "import_failed": "Could not import the public tournament. Check your connection and select “Review import” again.",
+      "delete_failed": "Could not delete the public tournament. Check your connection and select “Delete from catalog” again.",
+      "not_found": "The public tournament was not found. Reload the list."
     },
     "delete_dialog": {
       "title": "Delete this public score attack?",
@@ -1028,7 +1028,7 @@
   "tournament_detail": {
     "action": {
       "share_tournament": "Share tournament info (QR)",
-      "open_settings": "Settings",
+      "open_settings": "Open settings",
       "register": "Add image",
       "replace": "Replace image",
       "zoom_preview": "Zoom preview",
@@ -1071,7 +1071,7 @@
         "shared": "Shared"
       },
       "resolve_issue": {
-        "mismatch": "Some charts do not match song data.",
+        "mismatch": "Some charts could not be found in the song data. Update song data in Settings.",
         "master_missing": "Song data has not been fetched.",
         "chart_not_found": "Chart data does not match."
       }
@@ -1090,8 +1090,8 @@
       "preview_title": "Preview",
       "preview_image_size": "Generated image (1080x1920)",
       "preview_alt": "Shared image preview",
-      "preview_generation_failed": "Failed to generate the shared image. Share and export are unavailable.",
-      "export_title": "Export",
+      "preview_generation_failed": "Could not create the share image. Close this dialog and select “Share tournament info (QR)” again.",
+      "export_title": "Save image or copy text",
       "share_text_label": "Share text",
       "post_text_template": "Hosting a score attack! #{{hashtag}}\n{{url}}",
       "debug_title": "Technical info",
@@ -1104,9 +1104,9 @@
       "notice": {
         "image_generation_failed": "Failed to generate the shared image.",
         "image_saved": "Image saved.",
-        "share_unsupported_use_export": "Sharing is not available in this environment. Use export instead.",
+        "share_unsupported_use_export": "Direct sharing is unavailable here. Use “Save image” and “Copy post text” below.",
         "share_executed": "Share completed.",
-        "share_failed_use_export": "Sharing failed. Use export instead.",
+        "share_failed_use_export": "Could not share. Use “Save image” and “Copy post text” below.",
         "text_copied": "Text copied.",
         "auto_copy_failed": "Auto copy failed. Please copy the displayed text manually.",
         "debug_log_copied": "Technical logs copied.",
@@ -1114,8 +1114,8 @@
       },
       "error": {
         "qr_image_load_failed": "Failed to load QR image.",
-        "unresolved_level": "Cannot generate the promo image because target chart levels could not be resolved. Check song data in Settings and try again.",
-        "no_visible_charts": "Cannot generate the promo image because there are no displayable target charts.",
+        "unresolved_level": "Could not create the share image because chart levels could not be found in the song data. Update song data in Settings and try again.",
+        "no_visible_charts": "No charts can be shown in the share image. Check the selected charts, update song data in Settings, and try again.",
         "png_generation_failed": "Failed to generate the shared image.",
         "canvas_context_unavailable": "Could not acquire drawing context for shared image."
       }

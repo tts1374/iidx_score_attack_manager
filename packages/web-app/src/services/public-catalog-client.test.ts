@@ -1,9 +1,39 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   FetchPublicCatalogClient,
   PublicCatalogClientError,
+  resolvePublicCatalogErrorI18n,
 } from './public-catalog-client';
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('resolvePublicCatalogErrorI18n', () => {
+  it.each([
+    new Error('Failed to fetch'),
+    new PublicCatalogClientError('api', 'public catalog request failed with status 500.', undefined, 500),
+    new PublicCatalogClientError('invalid_response', 'invalid JSON'),
+    new PublicCatalogClientError('network', 'Failed to fetch'),
+    null,
+  ])('keeps technical details out of the fallback for %s', error => {
+    expect(resolvePublicCatalogErrorI18n(error)).toEqual({ key: 'public_catalog.error.publish_failed' });
+    expect(resolvePublicCatalogErrorI18n(error, 'public_catalog.error.list_failed')).toEqual({ key: 'public_catalog.error.list_failed' });
+  });
+
+  it.each([
+    [new PublicCatalogClientError('api', 'busy', 'RATE_LIMITED', 429), 'public_catalog.error.rate_limited'],
+    [new PublicCatalogClientError('api', 'busy', undefined, 429), 'public_catalog.error.rate_limited'],
+    [new PublicCatalogClientError('api', 'gone', 'NOT_FOUND', 404), 'public_catalog.error.not_found'],
+    [new PublicCatalogClientError('unavailable', 'not configured'), 'public_catalog.error.unavailable'],
+  ])('preserves known errors for %s', (error, key) => {
+    expect(resolvePublicCatalogErrorI18n(error)).toEqual({ key });
+  });
+
+  it('offers a connection remedy for an unknown error while offline', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(resolvePublicCatalogErrorI18n(new Error('Failed to fetch'))).toEqual({ key: 'error.network.offline' });
+  });
+});
 describe('FetchPublicCatalogClient', () => {
   it('registers tournaments for the local publish flow', async () => {
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
@@ -50,10 +80,11 @@ describe('FetchPublicCatalogClient', () => {
   });
 
   it('lists public tournaments with query and cursor parameters', async () => {
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toBe(
         'https://catalog.example.test/api/public-tournaments?q=Alpha&cursor=cursor-1',
       );
+      expect(init?.cache).toBe('no-store');
 
       return new Response(
         JSON.stringify({
@@ -171,6 +202,7 @@ describe('FetchPublicCatalogClient', () => {
         'https://catalog.example.test/api/public-tournaments/public-1',
       );
       expect(init?.method).toBe('DELETE');
+      expect(init?.cache).toBe('no-store');
       expect(new Headers(init?.headers).get('X-Public-Catalog-Delete-Token')).toBe(
         'delete-token-1',
       );

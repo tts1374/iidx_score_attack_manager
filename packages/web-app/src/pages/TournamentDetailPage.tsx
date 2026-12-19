@@ -109,6 +109,9 @@ type SharePosterChart = {
   levelLabel: string;
 };
 
+// Only messages created by this screen may be displayed directly.
+class ShareImageGenerationError extends Error {}
+
 type ChartShareState = 'unregistered' | 'unshared' | 'shared';
 type ChartStateCounts = { shared: number; unshared: number; unregistered: number };
 type TranslationFn = (...args: any[]) => any;
@@ -422,11 +425,11 @@ function resolveSharePosterCharts(detail: TournamentDetailItem, t: TranslationFn
   });
 
   if (hasUnresolvedLevel) {
-    throw new Error(t('tournament_detail.share_dialog.error.unresolved_level'));
+    throw new ShareImageGenerationError(t('tournament_detail.share_dialog.error.unresolved_level'));
   }
 
   if (rows.length === 0) {
-    throw new Error(t('tournament_detail.share_dialog.error.no_visible_charts'));
+    throw new ShareImageGenerationError(t('tournament_detail.share_dialog.error.no_visible_charts'));
   }
 
   return rows;
@@ -1100,7 +1103,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
         setShareImageBlob(null);
         const message =
           error instanceof Error ? error.message : t('tournament_detail.share_dialog.notice.image_generation_failed');
-        setShareNotice({ severity: 'error', text: message });
+        setShareNotice(error instanceof ShareImageGenerationError ? { severity: 'error', text: message } : null);
         props.onReportDebugError(message);
       });
 
@@ -1171,7 +1174,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
         severity: 'error',
         text: message,
       });
-      props.onReportDebugError(message);
+      props.onReportDebugError(error instanceof Error ? error.message : message);
     }
   }, [props, shareImageBlob, shareText, t]);
 
@@ -1485,13 +1488,13 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
         const spec = resolvePublicCatalogErrorI18n(result.error);
         const message = spec.params ? t(spec.key, spec.params) : t(spec.key);
         setPublicationNotice({ severity: 'warning', text: message });
-        props.onReportDebugError(message);
+        props.onReportDebugError(result.error instanceof Error ? result.error.message : message);
       }
     } catch (error: unknown) {
       const spec = resolvePublicCatalogErrorI18n(error);
       const message = spec.params ? t(spec.key, spec.params) : t(spec.key);
       setPublicationNotice({ severity: 'warning', text: message });
-      props.onReportDebugError(message);
+      props.onReportDebugError(error instanceof Error ? error.message : message);
     } finally {
       setPublicationBusy(false);
     }
@@ -1710,7 +1713,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
                 />
               ) : null}
               {shareImageStatus === 'error' ? (
-                <Alert severity="error">{t('tournament_detail.share_dialog.preview_generation_failed')}</Alert>
+                <Alert severity="error">{shareNotice?.text ?? t('tournament_detail.share_dialog.preview_generation_failed')}</Alert>
               ) : null}
             </Box>
           </Box>
@@ -1781,7 +1784,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
             </Accordion>
           ) : null}
 
-          {shareNotice ? <Alert severity={shareNotice.severity}>{shareNotice.text}</Alert> : null}
+          {shareNotice && shareImageStatus !== 'error' ? <Alert severity={shareNotice.severity}>{shareNotice.text}</Alert> : null}
         </DialogContent>
         <DialogActions>
           <Button onClick={closeShareDialog}>{t('common.close')}</Button>

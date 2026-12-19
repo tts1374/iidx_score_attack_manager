@@ -388,30 +388,21 @@ export class FetchPublicCatalogClient implements PublicCatalogClient {
 
 export function resolvePublicCatalogErrorI18n(
   error: unknown,
+  fallbackKey = 'public_catalog.error.publish_failed',
 ): PublicCatalogErrorI18nSpec {
   if (error instanceof PublicCatalogClientError) {
     if (error.kind === 'unavailable') {
       return { key: 'public_catalog.error.unavailable' };
     }
-    if (error.kind === 'api' && error.code === 'RATE_LIMITED') {
+    if (error.kind === 'api' && (error.code === 'RATE_LIMITED' || error.status === 429)) {
       return { key: 'public_catalog.error.rate_limited' };
     }
     if (error.kind === 'api' && error.code === 'NOT_FOUND') {
       return { key: 'public_catalog.error.not_found' };
     }
-    if (
-      error.kind === 'network' &&
-      typeof navigator !== 'undefined' &&
-      navigator.onLine === false
-    ) {
-      return { key: 'error.network.offline' };
-    }
   }
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return {
-      key: 'error.description.with_detail',
-      params: { message: error.message },
-    };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { key: 'error.network.offline' };
   }
-  return { key: 'public_catalog.error.publish_failed' };
+  return { key: fallbackKey };
 }

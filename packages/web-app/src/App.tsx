@@ -1885,14 +1885,24 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
         }
         if (result.status === 'retryable') {
           const spec = resolvePublicCatalogErrorI18n(result.error);
-          pushToast(spec.params ? t(spec.key, spec.params) : t(spec.key));
+          const message = spec.params ? t(spec.key, spec.params) : t(spec.key);
+          pushToast(message);
+          appendRuntimeLog({
+            level: 'warn', category: 'public-catalog', message,
+            detail: result.error instanceof Error ? result.error.message : String(result.error),
+          });
         }
       })().catch((error: unknown) => {
         const spec = resolvePublicCatalogErrorI18n(error);
-        pushToast(spec.params ? t(spec.key, spec.params) : t(spec.key));
+        const message = spec.params ? t(spec.key, spec.params) : t(spec.key);
+        pushToast(message);
+        appendRuntimeLog({
+          level: 'warn', category: 'public-catalog', message,
+          detail: error instanceof Error ? error.message : String(error),
+        });
       });
     },
-    [appDb, publicCatalogClient, pushToast, refreshTournamentList, t],
+    [appDb, appendRuntimeLog, publicCatalogClient, pushToast, refreshTournamentList, t],
   );
 
   const refreshSettingsSnapshot = React.useCallback(async () => {
@@ -2287,10 +2297,15 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
         const text = await file.text();
         await importFromPayload(text);
       } catch (error) {
-        pushToast(resolveErrorMessage(t, error, 'error.import.payload_invalid'));
+        const message = resolveErrorMessage(t, error, 'error.import.payload_invalid');
+        pushToast(message);
+        appendRuntimeLog({
+          level: 'error', category: 'import', message,
+          detail: error instanceof Error ? error.message : String(error),
+        });
       }
     },
-    [importFromPayload, pushToast, t],
+    [appendRuntimeLog, importFromPayload, pushToast, t],
   );
 
   const importFromQrScan = React.useCallback(
@@ -2503,6 +2518,10 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
         startBackgroundTournamentPublication(tournamentUuid, publishPayload);
       }
     } catch (error) {
+      appendRuntimeLog({
+        level: 'error', category: 'create', message: t('error.description.generic'),
+        detail: error instanceof Error ? error.message : String(error),
+      });
       setCreateSaveError(createDraft.onlineEnabled
         ? t(error instanceof ScoreAttackClientError && error.kind === 'unavailable' ? 'score_attack.error.unavailable' : 'score_attack.create.failed')
         : resolveErrorMessage(t, error, 'error.description.generic'));
@@ -2511,6 +2530,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
     }
   }, [
     appDb,
+    appendRuntimeLog,
     createDraft,
     createSaving,
     publicCatalogClient,
