@@ -183,8 +183,8 @@
       "up_to_date": "곡 데이터는 최신입니다.",
       "refetch_exception": "곡 데이터를 다시 다운로드하는 중 오류가 발생했습니다.",
       "update_check_exception": "업데이트 확인 중 예외가 발생했습니다.",
-      "startup_error_title": "곡 마스터 시작 오류",
-      "unavailable": "곡 마스터 미획득"
+      "startup_error_title": "곡 데이터를 불러오지 못했습니다",
+      "unavailable": "곡 데이터를 아직 받지 않았습니다. 설정의 “곡 데이터”에서 받아 주세요."
     },
     "song_data": {
       "up_to_date": "곡 데이터는 최신입니다.",
@@ -213,11 +213,11 @@
       "initialization_error": "초기화 오류: {{message}}"
     },
     "import": {
-      "require_song_master": "곡 마스터가 없어 스코어 어택 생성/가져오기를 사용할 수 없습니다.",
-      "page_require_song_master": "곡 마스터가 없어 스코어 어택 가져오기를 사용할 수 없습니다.",
-      "unrecognized_data": "가져오기 데이터를 인식할 수 없습니다.",
-      "qr_not_found": "이미지에서 QR 코드를 찾지 못했습니다.",
-      "incompatible_period": "기존 스코어 어택과 기간이 충돌하여 가져올 수 없습니다.",
+      "require_song_master": "스코어 어택을 만들거나 가져오려면 곡 데이터가 필요합니다. 설정의 “곡 데이터”에서 받아 주세요.",
+      "page_require_song_master": "스코어 어택을 가져오려면 곡 데이터가 필요합니다. 설정의 “곡 데이터”에서 받아 주세요.",
+      "unrecognized_data": "가져올 대회 정보를 찾을 수 없습니다. 공유받은 링크나 이미지를 확인해 주세요.",
+      "qr_not_found": "이미지에서 QR 코드를 찾을 수 없습니다. QR 코드 전체가 보이는 이미지를 다시 선택해 주세요.",
+      "incompatible_period": "저장된 스코어 어택과 개최 기간이 달라 가져올 수 없습니다. 공유한 사람에게 개최 기간을 확인해 주세요.",
       "no_change": "변경 없음",
       "completed": "가져왔습니다",
       "delegation": {
@@ -244,7 +244,7 @@
       "submit": "이미지 등록"
     },
     "create": {
-      "require_song_master": "곡 마스터가 없어 스코어 어택 생성을 사용할 수 없습니다."
+      "require_song_master": "스코어 어택을 만들려면 곡 데이터가 필요합니다. 설정의 “곡 데이터”에서 받아 주세요."
     },
     "pwa": {
       "apply_update_log": "앱 업데이트를 적용합니다."
@@ -348,7 +348,7 @@
     "title": "스코어 어택 가져오기",
     "description": "URL 또는 이미지/텍스트 파일에서 가져올 수 있습니다.",
     "warning": {
-      "song_master_unavailable": "곡 마스터 데이터가 없어 스코어 어택 가져오기를 사용할 수 없습니다.",
+      "song_master_unavailable": "스코어 어택을 가져오려면 곡 데이터가 필요합니다. 설정의 “곡 데이터”에서 받아 주세요.",
       "song_master_action": "설정 화면의 \"곡 데이터\" 섹션에서 업데이트를 확인하세요."
     },
     "input": {
@@ -432,27 +432,27 @@
       "generic": "처리에 실패했습니다. 잠시 후 다시 시도해 주세요.",
       "with_detail": "처리에 실패했습니다. {{message}}"
     },
-    "unknown": "예상치 못한 오류가 발생했습니다.",
+    "unknown": "작업을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.",
     "import": {
-      "url_invalid": "가져오기 URL이 올바르지 않습니다.",
-      "payload_invalid": "가져오기 데이터 해석에 실패했습니다.",
-      "payload_too_large": "가져오기 데이터 크기가 제한을 초과했습니다.",
-      "unsupported_version": "지원하지 않는 데이터 버전입니다."
+      "url_invalid": "가져오기 링크를 읽을 수 없습니다. 공유받은 최신 링크를 다시 열어 주세요.",
+      "payload_invalid": "대회 정보를 읽을 수 없습니다. 공유받은 최신 링크나 파일로 다시 가져와 주세요.",
+      "payload_too_large": "대회 정보가 너무 커서 가져올 수 없습니다. 공유한 사람에게 대상 채보를 줄여 다시 공유해 달라고 요청해 주세요.",
+      "unsupported_version": "현재 앱에서 지원하지 않는 대회 정보입니다. 앱 업데이트를 확인한 후 다시 가져와 주세요."
     },
     "storage": {
       "opfs_unavailable": "이 환경에서는 저장소 기능을 사용할 수 없습니다.",
-      "quota_exceeded": "저장 공간이 부족하여 처리를 완료할 수 없습니다."
+      "quota_exceeded": "저장 공간이 부족합니다. 설정에서 삭제 대상 이미지를 확인하고 저장 공간을 확보한 후 다시 시도해 주세요. 삭제한 이미지는 복원할 수 없습니다."
     },
     "network": {
-      "offline": "오프라인 상태라 처리를 완료할 수 없습니다."
+      "offline": "인터넷에 연결되어 있지 않습니다. 연결을 확인한 후 다시 시도해 주세요."
     },
     "clipboard": {
       "unavailable": "클립보드를 사용할 수 없습니다."
     },
     "image": {
-      "canvas_context_unavailable": "이미지 처리를 초기화하지 못했습니다.",
-      "jpeg_encode_failed": "이미지를 JPEG로 변환하지 못했습니다.",
-      "evidence_not_found": "제출할 이미지를 찾을 수 없습니다."
+      "canvas_context_unavailable": "이미지를 불러올 준비를 하지 못했습니다. 페이지를 새로고침한 후 이미지를 다시 선택해 주세요.",
+      "jpeg_encode_failed": "이미지를 저장할 수 있는 형식으로 만들지 못했습니다. 다른 이미지를 선택해 다시 시도해 주세요.",
+      "evidence_not_found": "제출할 이미지를 찾을 수 없습니다. 해당 채보의 이미지를 다시 등록해 주세요."
     }
   },
   "validation": {
@@ -530,13 +530,13 @@
       "deleted": "공개 스코어 어택을 삭제했습니다."
     },
     "error": {
-      "unavailable": "공개 카탈로그 API가 설정되지 않아 이용할 수 없습니다.",
-      "rate_limited": "공개 API 호출 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.",
+      "unavailable": "현재 공개 스코어 어택을 이용할 수 없습니다.",
+      "rate_limited": "공개 처리가 혼잡합니다. 잠시 후 다시 시도해 주세요.",
       "publish_failed": "공개에 실패했습니다. 잠시 후 다시 시도해 주세요.",
-      "list_failed": "공개 카탈로그를 불러오지 못했습니다.",
-      "import_failed": "선택한 공개 스코어 어택을 가져오지 못했습니다.",
-      "delete_failed": "공개 스코어 어택을 삭제하지 못했습니다.",
-      "not_found": "선택한 공개 스코어 어택을 찾을 수 없습니다."
+      "list_failed": "목록을 불러오지 못했습니다. 연결 상태를 확인한 후 다시 불러와 주세요.",
+      "import_failed": "공개 스코어 어택을 가져오지 못했습니다. 연결 상태를 확인한 후 “가져오기 확인”을 다시 눌러 주세요.",
+      "delete_failed": "공개 스코어 어택을 삭제하지 못했습니다. 연결 상태를 확인한 후 “공개 삭제”를 다시 눌러 주세요.",
+      "not_found": "해당 공개 스코어 어택을 찾을 수 없습니다. 목록을 새로고침해 주세요."
     },
     "delete_dialog": {
       "title": "공개 스코어 어택을 삭제할까요?",
@@ -1026,7 +1026,7 @@
   "tournament_detail": {
     "action": {
       "share_tournament": "대회 정보 공유(QR)",
-      "open_settings": "설정",
+      "open_settings": "설정 열기",
       "register": "이미지 등록",
       "replace": "이미지 교체",
       "zoom_preview": "확대 보기",
@@ -1069,7 +1069,7 @@
         "shared": "공유 완료"
       },
       "resolve_issue": {
-        "mismatch": "일부 채보가 곡 데이터와 일치하지 않습니다.",
+        "mismatch": "곡 데이터에서 일부 채보를 확인할 수 없습니다. 설정에서 곡 데이터를 업데이트해 주세요.",
         "master_missing": "곡 데이터를 아직 가져오지 않았습니다.",
         "chart_not_found": "채보 정보가 일치하지 않습니다."
       }
@@ -1088,8 +1088,8 @@
       "preview_title": "미리보기",
       "preview_image_size": "생성 이미지(1080x1920)",
       "preview_alt": "공유 이미지 미리보기",
-      "preview_generation_failed": "공유 이미지 생성에 실패했습니다. 공유와 내보내기를 사용할 수 없습니다.",
-      "export_title": "내보내기",
+      "preview_generation_failed": "공유 이미지를 만들지 못했습니다. 이 화면을 닫고 “대회 정보 공유(QR)”를 다시 눌러 주세요.",
+      "export_title": "이미지 저장・텍스트 복사",
       "share_text_label": "공유 텍스트",
       "post_text_template": "스코어 어택 개최합니다! #{{hashtag}}\n{{url}}",
       "debug_title": "기술 정보",
@@ -1102,9 +1102,9 @@
       "notice": {
         "image_generation_failed": "공유 이미지 생성에 실패했습니다.",
         "image_saved": "이미지를 저장했습니다.",
-        "share_unsupported_use_export": "이 환경에서는 공유할 수 없습니다. 내보내기를 이용하세요.",
+        "share_unsupported_use_export": "이 환경에서는 직접 공유할 수 없습니다. 아래의 “이미지 저장”, “게시 문구 복사”를 이용해 주세요.",
         "share_executed": "공유를 실행했습니다.",
-        "share_failed_use_export": "공유에 실패했습니다. 내보내기를 이용하세요.",
+        "share_failed_use_export": "공유하지 못했습니다. 아래의 “이미지 저장”, “게시 문구 복사”를 이용해 주세요.",
         "text_copied": "텍스트를 복사했습니다.",
         "auto_copy_failed": "자동 복사에 실패했습니다. 표시된 텍스트를 수동으로 복사하세요.",
         "debug_log_copied": "기술 로그를 복사했습니다.",
@@ -1112,8 +1112,8 @@
       },
       "error": {
         "qr_image_load_failed": "QR 이미지 로드에 실패했습니다.",
-        "unresolved_level": "대상 채보 Lv를 해석할 수 없어 홍보 이미지를 생성할 수 없습니다. 설정 화면에서 곡 데이터를 확인한 뒤 다시 시도하세요.",
-        "no_visible_charts": "표시 가능한 대상 채보가 없어 홍보 이미지를 생성할 수 없습니다.",
+        "unresolved_level": "곡 데이터에서 대상 채보의 레벨을 확인할 수 없어 공유 이미지를 만들 수 없습니다. 설정에서 곡 데이터를 업데이트한 후 다시 시도해 주세요.",
+        "no_visible_charts": "공유 이미지에 표시할 수 있는 채보가 없습니다. 대상 채보를 확인하고 설정에서 곡 데이터를 업데이트한 후 다시 시도해 주세요.",
         "png_generation_failed": "공유 이미지 생성에 실패했습니다.",
         "canvas_context_unavailable": "공유 이미지의 그리기 컨텍스트를 가져올 수 없었습니다."
       }

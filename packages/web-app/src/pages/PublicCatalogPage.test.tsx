@@ -76,6 +76,18 @@ function createListItem(index: number) {
 }
 
 describe('PublicCatalogPage', () => {
+  it.each([
+    [new PublicCatalogClientError('api', 'raw limit', 'RATE_LIMITED', 429), '公開処理が混み合っています。しばらく時間をおいてから再試行してください。'],
+    [new Error('Failed to fetch'), '一覧を取得できませんでした。通信状況を確認して再読み込みしてください。'],
+  ])('shows a safe list error for %s', async (error, message) => {
+    const { client, listPublicTournaments } = createClientMock();
+    listPublicTournaments.mockRejectedValue(error);
+    render(<PublicCatalogPage client={client} songMasterReady onOpenImportConfirm={vi.fn()} />);
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByText(error.message)).toBeNull();
+    expect(screen.getByRole('button', { name: '再読み込み' })).toBeTruthy();
+  });
+
   it('shows a loading state, renders list items, and opens import confirm', async () => {
     const user = userEvent.setup();
     const deferred = createDeferred<{
@@ -471,7 +483,7 @@ describe('PublicCatalogPage', () => {
     );
 
     expect(
-      await screen.findByText('公開スコアタの取得に失敗しました。'),
+      await screen.findByText('一覧を取得できませんでした。通信状況を確認して再読み込みしてください。'),
     ).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: '再読み込み' }));
@@ -645,7 +657,10 @@ describe('PublicCatalogPage', () => {
     expect(screen.queryByText('Cup 1')).toBeNull();
   });
 
-  it('keeps the item and shows an error when delete fails', async () => {
+  it.each([
+    [new Error('delete failed'), '公開スコアタを削除できませんでした。通信状況を確認して、もう一度「公開を削除」を押してください。'],
+    [new PublicCatalogClientError('api', 'raw limit', 'RATE_LIMITED', 429), '公開処理が混み合っています。しばらく時間をおいてから再試行してください。'],
+  ])('keeps the item and offers a remedy when delete fails with %s', async (error, message) => {
     const user = userEvent.setup();
     const { client, listPublicTournaments, deletePublicTournament } =
       createClientMock();
@@ -654,7 +669,7 @@ describe('PublicCatalogPage', () => {
       items: [createListItem(1)],
       nextCursor: null,
     });
-    deletePublicTournament.mockRejectedValue(new Error('delete failed'));
+    deletePublicTournament.mockRejectedValue(error);
 
     render(
       <PublicCatalogPage
@@ -672,7 +687,7 @@ describe('PublicCatalogPage', () => {
     await user.click(deleteButtons[deleteButtons.length - 1]!);
 
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveProperty(
-      'textContent', expect.stringContaining('公開スコアタの削除に失敗しました。'),
+      'textContent', expect.stringContaining(message),
     );
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByText('Cup 1')).toBeTruthy();
@@ -723,7 +738,7 @@ describe('PublicCatalogPage', () => {
     const { client, isAvailable, listPublicTournaments } = createClientMock();
     isAvailable.mockReturnValue(false);
     render(<PublicCatalogPage client={client} songMasterReady onOpenImportConfirm={vi.fn()} />);
-    expect(screen.getByRole('alert').textContent).toContain('未設定');
+    expect(screen.getByRole('alert').textContent).toBe('公開スコアタは現在利用できません。');
     expect(screen.getByRole('textbox').hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: '検索' }).hasAttribute('disabled')).toBe(true);
     expect(listPublicTournaments).not.toHaveBeenCalled();
@@ -774,9 +789,10 @@ describe('PublicCatalogPage', () => {
   });
 
   it.each([
-    ['missing', new PublicCatalogClientError('api', 'missing', 'NOT_FOUND', 404), '対象の公開スコアタが見つかりませんでした。'],
-    ['failed', new Error('failed'), '公開スコアタの取り込みに失敗しました。'],
-    ['offline', new Error('offline'), 'オフライン'],
+    ['missing', new PublicCatalogClientError('api', 'missing', 'NOT_FOUND', 404), '対象の公開スコアタが見つかりませんでした。一覧を再読み込みしてください。'],
+    ['failed', new Error('failed'), '公開スコアタを取り込めませんでした。通信状況を確認して、もう一度「取り込み確認」を押してください。'],
+    ['limited', new PublicCatalogClientError('api', 'raw limit', 'RATE_LIMITED', 429), '公開処理が混み合っています。しばらく時間をおいてから再試行してください。'],
+    ['offline', new Error('offline'), 'インターネットに接続されていません。接続を確認してから再試行してください。'],
   ])('reports an import %s without opening confirmation', async (kind, error, message) => {
     const user = userEvent.setup();
     if (kind === 'offline') vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);

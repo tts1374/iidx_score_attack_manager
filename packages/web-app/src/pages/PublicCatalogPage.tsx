@@ -28,7 +28,7 @@ import type {
 import { useTranslation } from 'react-i18next';
 
 import type { PublicCatalogClient } from '../services/public-catalog-client';
-import { PublicCatalogClientError } from '../services/public-catalog-client';
+import { resolvePublicCatalogErrorI18n } from '../services/public-catalog-client';
 
 interface ResolvedChartPreviewDetail {
   title: string;
@@ -79,13 +79,9 @@ function resolveActionErrorMessage(
   error: unknown,
   fallbackKey: string,
 ): string {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return t('error.network.offline');
-  }
-  if (error instanceof PublicCatalogClientError && error.code === 'NOT_FOUND') {
-    return t('public_catalog.error.not_found');
-  }
-  return t(fallbackKey);
+  console.warn('Public catalog action failed', error);
+  const spec = resolvePublicCatalogErrorI18n(error, fallbackKey);
+  return spec.params ? t(spec.key, spec.params) : t(spec.key);
 }
 
 function CatalogMetaRow(props: {

@@ -183,8 +183,8 @@
       "up_to_date": "曲データは最新です。",
       "refetch_exception": "曲データの再取得中にエラーが発生しました。",
       "update_check_exception": "更新確認で例外が発生しました。",
-      "startup_error_title": "曲マスタ起動エラー",
-      "unavailable": "曲マスタ未取得"
+      "startup_error_title": "曲データを読み込めませんでした",
+      "unavailable": "曲データが未取得です。設定の「曲データ」から取得してください。"
     },
     "song_data": {
       "up_to_date": "曲データは最新です。",
@@ -213,11 +213,11 @@
       "initialization_error": "初期化エラー: {{message}}"
     },
     "import": {
-      "require_song_master": "曲マスタが未取得のため、スコアタ作成/取込は利用できません。",
-      "page_require_song_master": "曲マスタが未取得のためスコアタ取込は利用できません。",
-      "unrecognized_data": "取込データを認識できません。",
-      "qr_not_found": "画像内にQRコードが見つかりませんでした。",
-      "incompatible_period": "既存スコアタと開催期間が矛盾するため取り込みできません。",
+      "require_song_master": "作成・取り込みには曲データが必要です。設定の「曲データ」から取得してください。",
+      "page_require_song_master": "取り込むには曲データが必要です。設定の「曲データ」から取得してください。",
+      "unrecognized_data": "取り込める大会情報が見つかりません。共有元のリンクや画像を確認してください。",
+      "qr_not_found": "画像内にQRコードが見つかりませんでした。QRコード全体が写った画像を選び直してください。",
+      "incompatible_period": "保存済みのスコアタと開催期間が異なるため取り込めません。共有元に開催期間を確認してください。",
       "no_change": "変更なし",
       "completed": "取り込みました",
       "delegation": {
@@ -244,7 +244,7 @@
       "submit": "画像登録"
     },
     "create": {
-      "require_song_master": "曲マスタが未取得のためスコアタ作成は利用できません。"
+      "require_song_master": "作成するには曲データが必要です。設定の「曲データ」から取得してください。"
     },
     "pwa": {
       "apply_update_log": "アプリ更新を適用します。"
@@ -348,7 +348,7 @@
     "title": "スコアタ取込",
     "description": "URLもしくは画像/テキストファイルを取り込めます。",
     "warning": {
-      "song_master_unavailable": "曲マスタが未取得のため、スコアタ取込は利用できません。",
+      "song_master_unavailable": "取り込むには曲データが必要です。設定の「曲データ」から取得してください。",
       "song_master_action": "設定画面の「曲データ」セクションで更新を確認してください。"
     },
     "input": {
@@ -432,27 +432,27 @@
       "generic": "処理に失敗しました。時間をおいて再試行してください。",
       "with_detail": "処理に失敗しました。{{message}}"
     },
-    "unknown": "予期しないエラーが発生しました。",
+    "unknown": "処理を完了できませんでした。時間をおいて再試行してください。",
     "import": {
-      "url_invalid": "取り込みURLが不正です。",
-      "payload_invalid": "取り込みデータの解析に失敗しました。",
-      "payload_too_large": "取り込みデータサイズが上限を超えています。",
-      "unsupported_version": "対応していないデータバージョンです。"
+      "url_invalid": "取り込みリンクを読み取れません。共有元の最新のリンクを開き直してください。",
+      "payload_invalid": "大会情報を読み取れません。共有元の最新のリンクやファイルで取り込み直してください。",
+      "payload_too_large": "大会情報が大きすぎるため取り込めません。共有元に対象譜面を減らして共有し直すよう依頼してください。",
+      "unsupported_version": "この大会情報は現在のアプリに対応していません。アプリの更新を確認してから取り込み直してください。"
     },
     "storage": {
       "opfs_unavailable": "この環境ではストレージ機能を利用できません。",
-      "quota_exceeded": "保存容量が不足しているため処理を完了できません。"
+      "quota_exceeded": "保存容量が不足しています。設定の「容量を整理」で削除対象を確認し、空き容量を増やしてから再試行してください。削除した画像は復元できません。"
     },
     "network": {
-      "offline": "オフラインのため処理できません。"
+      "offline": "インターネットに接続されていません。接続を確認してから再試行してください。"
     },
     "clipboard": {
       "unavailable": "クリップボードが利用できません。"
     },
     "image": {
-      "canvas_context_unavailable": "画像処理の初期化に失敗しました。",
-      "jpeg_encode_failed": "画像のJPEG変換に失敗しました。",
-      "evidence_not_found": "提出対象の画像が見つかりません。"
+      "canvas_context_unavailable": "画像を読み込む準備ができませんでした。画面を再読み込みしてから、画像を選び直してください。",
+      "jpeg_encode_failed": "画像を保存できる形式にできませんでした。別の画像を選んで再試行してください。",
+      "evidence_not_found": "提出対象の画像が見つかりません。対象譜面の画像を登録し直してください。"
     }
   },
   "validation": {
@@ -530,13 +530,13 @@
       "deleted": "公開スコアタを削除しました。"
     },
     "error": {
-      "unavailable": "公開スコアタ機能が未設定のため利用できません。",
-      "rate_limited": "公開 API の上限に達しました。時間を置いて再試行してください。",
+      "unavailable": "公開スコアタは現在利用できません。",
+      "rate_limited": "公開処理が混み合っています。しばらく時間をおいてから再試行してください。",
       "publish_failed": "公開に失敗しました。しばらくしてから再試行してください。",
-      "list_failed": "公開スコアタの取得に失敗しました。",
-      "import_failed": "公開スコアタの取り込みに失敗しました。",
-      "delete_failed": "公開スコアタの削除に失敗しました。",
-      "not_found": "対象の公開スコアタが見つかりませんでした。"
+      "list_failed": "一覧を取得できませんでした。通信状況を確認して再読み込みしてください。",
+      "import_failed": "公開スコアタを取り込めませんでした。通信状況を確認して、もう一度「取り込み確認」を押してください。",
+      "delete_failed": "公開スコアタを削除できませんでした。通信状況を確認して、もう一度「公開を削除」を押してください。",
+      "not_found": "対象の公開スコアタが見つかりませんでした。一覧を再読み込みしてください。"
     },
     "delete_dialog": {
       "title": "公開スコアタを削除しますか？",
@@ -1026,7 +1026,7 @@
   "tournament_detail": {
     "action": {
       "share_tournament": "大会情報を共有（QR）",
-      "open_settings": "設定",
+      "open_settings": "設定を開く",
       "register": "画像を登録",
       "replace": "画像を差し替え",
       "zoom_preview": "拡大表示",
@@ -1069,7 +1069,7 @@
         "shared": "共有済"
       },
       "resolve_issue": {
-        "mismatch": "一部譜面が曲データと一致しません。",
+        "mismatch": "一部譜面を曲データで確認できません。設定で曲データを更新してください。",
         "master_missing": "曲データが未取得です",
         "chart_not_found": "譜面情報が一致しません"
       }
@@ -1088,8 +1088,8 @@
       "preview_title": "プレビュー",
       "preview_image_size": "生成画像（1080x1920）",
       "preview_alt": "共有画像プレビュー",
-      "preview_generation_failed": "共有画像の生成に失敗しました。共有とエクスポートは利用できません。",
-      "export_title": "エクスポート",
+      "preview_generation_failed": "共有画像を作成できませんでした。この画面を閉じて、もう一度「大会情報を共有（QR）」を押してください。",
+      "export_title": "画像を保存・テキストをコピー",
       "share_text_label": "共有テキスト",
       "post_text_template": "スコアタ開催します！ #{{hashtag}}\n{{url}}",
       "debug_title": "技術情報",
@@ -1102,9 +1102,9 @@
       "notice": {
         "image_generation_failed": "共有画像の生成に失敗しました。",
         "image_saved": "画像を保存しました。",
-        "share_unsupported_use_export": "この環境では共有できません。エクスポートをご利用ください。",
+        "share_unsupported_use_export": "この環境では直接共有できません。下の「画像を保存」「投稿文をコピー」をご利用ください。",
         "share_executed": "共有を実行しました。",
-        "share_failed_use_export": "共有に失敗しました。エクスポートをご利用ください。",
+        "share_failed_use_export": "共有できませんでした。下の「画像を保存」「投稿文をコピー」をご利用ください。",
         "text_copied": "テキストをコピーしました。",
         "auto_copy_failed": "自動コピーできませんでした。表示されたテキストを手動でコピーしてください。",
         "debug_log_copied": "技術ログをコピーしました。",
@@ -1112,8 +1112,8 @@
       },
       "error": {
         "qr_image_load_failed": "QR画像の読み込みに失敗しました。",
-        "unresolved_level": "対象譜面のLvを解決できないため宣伝画像を生成できません。設定画面の曲データを確認後に再試行してください。",
-        "no_visible_charts": "表示可能な対象譜面がないため宣伝画像を生成できません。",
+        "unresolved_level": "対象譜面のレベルを曲データから確認できないため、共有画像を作成できません。設定で曲データを更新してから再試行してください。",
+        "no_visible_charts": "共有画像に表示できる譜面がありません。対象譜面を確認し、設定で曲データを更新してから再試行してください。",
         "png_generation_failed": "共有画像の生成に失敗しました。",
         "canvas_context_unavailable": "共有画像の描画環境を取得できませんでした。"
       }

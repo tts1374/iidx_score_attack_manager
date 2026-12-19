@@ -92,12 +92,6 @@ export function resolveErrorI18nSpec(error: unknown, fallbackKey = 'error.unknow
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { key: 'error.network.offline' };
   }
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return {
-      key: 'error.description.with_detail',
-      params: { message: error.message },
-    };
-  }
   return { key: fallbackKey };
 }
 
