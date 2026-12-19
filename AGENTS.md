@@ -39,10 +39,25 @@ This file owns always-on constraints. [WORKFLOW.md](WORKFLOW.md) owns planning a
 
 ## UI Text And Information
 
-- Show what users need to act, judge state, and understand results. Prefer clear labels and placement; avoid repeating controls. Keep occasional guidance behind accessible help, while current decision information stays visible.
-- Use user language and established IIDX terms (SP/DP, difficulty names). Put implementation terms/IDs in details or technical information when needed for diagnosis.
-- Preserve errors/remedies and decision-point information about local storage, external sharing, import effects, irreversible deletion, and unregistered/unshared/shared progress.
-- Align ja/en/ko meanings and accessible labels. Do not promise behavior the app lacks.
+- **Top-level principle — Write from user actions:** Every visible UI string must start from what the user needs to decide or do next (what they can do, what state they are in, and what they must not do accidentally). The four rules below are concrete derivations of this single principle:
+  1. **Do not repeat what is already obvious:** Omit words already communicated by badges, headings, icons, or layout so they do not add noise to the user's decision. Keep occasional guidance behind accessible help (`?`), while current decision information stays visible.
+  2. **Hide internal implementation:** Describe user-visible states and next actions instead of mechanisms, APIs, caches, storage engines, or processing steps. Use user language and established IIDX terms (`SP`/`DP`, difficulty names), and unify normal UI references to song master data as `曲データ` (`Song data` / `곡 데이터`).
+  3. **Isolate technical information:** Keep diagnostic codes, IDs, browser/runtime names (`Web Locks`, `OPFS`, `Service Worker`, `COOP/COEP`), and raw exception messages out of normal UI and toasts; place them in collapsible or debug-only "Technical information" (`技術情報`) and logs when needed for diagnosis.
+  4. **Never hide warnings:** Keep irreversible consequences—local-only storage, data loss, overwrite, external publishing/sharing, non-restorability, and unregistered/unshared/shared progress—explicit and visible right before the user acts, together with errors and concrete remedies.
+- **Concrete NG -> OK examples (`ja` SSOT):**
+
+| Principle | NG (implementation / redundant / unclear) | OK (user-action-based) |
+| --- | --- | --- |
+| User action first | `検算一致` | `このまま提出できます` |
+| No obvious repetition | `仮値` badge + `仮値 EX 2100` | `仮値` badge + `EX 2100` |
+| Hide implementation | `再取得（キャッシュ破棄）` | `曲データを取得し直す` |
+| Hide implementation | `更新失敗（キャッシュ使用）` | `更新失敗（保存済みを使用中）` |
+| Hide implementation | `公開 API の上限に達しました。時間を置いて再試行してください。` | `公開処理が混み合っています。時間をおいて再試行してください。` |
+| Hide implementation | `この環境では共有できません。エクスポートをご利用ください。` | `この環境では直接共有できません。下の「画像を保存」「投稿文をコピー」をご利用ください。` |
+| Isolate technical info | Showing `DECODE_ERROR` / raw English `error.message` in normal screen or toast | Show user-facing reason + next action in normal UI; move codes/raw messages to `技術情報` / logs |
+| Never hide warnings | `データを初期化しますか？` (omitting scope / irreversibility) | `この端末のスコアタデータ・画像・曲データをすべて削除します。復元できません。` |
+
+- Align `ja`/`en`/`ko` meanings and accessible labels (`aria-label` must also use i18n user language, never raw English identifiers). Do not promise behavior the app lacks.
 - Screen improvement Issues require before/after screenshots, or an explicit capture limitation and reproducible alternative preview. Human approval of explanation volume, wording, operation, and retained important information is required for screen completion.
 - Apply shared findings to earlier approved screens when warranted: prioritize serious omissions/misunderstandings; collect minor candidates on the parent Issue for separate tracking. See [UI text design](docs/web-app-spec.md#ui-text-design).
 
