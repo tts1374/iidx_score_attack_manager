@@ -113,14 +113,13 @@ describe('initial local consent', () => {
   });
 
   it('keeps an invalid import on its existing error screen when another tab holds the lock', async () => {
-    state.resolveImport.mockReturnValue({ status: 'invalid', error: { code: 'INVALID_TEST', message: 'Invalid test link' } });
+    state.resolveImport.mockReturnValue({ status: 'invalid', error: { code: 'DECODE_ERROR', message: 'decode_error' } });
     state.acquireLock.mockRejectedValue(new Error('held'));
     const user = userEvent.setup();
     await import('./main');
     await user.click(await screen.findByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'はじめる' }));
-    await screen.findByText('Invalid test link');
-    expect(screen.getByText('INVALID_TEST')).toBeTruthy();
+    await screen.findByRole('heading', { name: '取り込みリンクを処理できません' });
     expect(state.createServices).not.toHaveBeenCalled();
   });
 
