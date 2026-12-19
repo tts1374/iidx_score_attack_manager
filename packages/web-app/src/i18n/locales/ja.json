@@ -175,13 +175,13 @@
       "disabled": "デバッグモードを無効にしました。"
     },
     "song_master": {
-      "update_failed": "曲マスタ更新に失敗しました。",
+      "update_failed": "曲データを更新できませんでした。通信状況を確認して再試行してください。",
       "update_check_failed": "更新確認に失敗しました。",
-      "refetch_failed": "再取得（キャッシュ破棄）に失敗しました。",
-      "updated": "楽曲データを更新しました。",
-      "post_update_check_failed": "曲マスタ更新後の確認に失敗しました。",
-      "up_to_date": "曲マスタは最新です。",
-      "refetch_exception": "再取得（キャッシュ破棄）で例外が発生しました。",
+      "refetch_failed": "曲データを取得し直せませんでした。",
+      "updated": "曲データを更新しました。",
+      "post_update_check_failed": "更新した曲データを確認できませんでした。設定から曲データを取得し直してください。",
+      "up_to_date": "曲データは最新です。",
+      "refetch_exception": "曲データの再取得中にエラーが発生しました。",
       "update_check_exception": "更新確認で例外が発生しました。",
       "startup_error_title": "曲マスタ起動エラー",
       "unavailable": "曲マスタ未取得"
@@ -192,11 +192,11 @@
       "update_check_executed": "曲データの更新確認を実行しました。",
       "home_update_banner": "新しい曲データがあります。更新してください",
       "home_update_action": "更新する",
-      "auto_updating": "新しい楽曲データが見つかったため更新中です。",
-      "auto_initial": "楽曲データを取得中です。",
-      "retry_cached": "楽曲データを更新できませんでした。保存済みのデータを使用しています。",
-      "retry_initial": "楽曲データを取得できませんでした。通信状況を確認して再試行してください。",
-      "schema_mismatch": "この楽曲データは現在のアプリに対応していません。アプリの更新を確認してください。",
+      "auto_updating": "新しい曲データが見つかったため更新中です。",
+      "auto_initial": "曲データを取得中です。",
+      "retry_cached": "曲データを更新できませんでした。保存済みを使用しています。通信状況を確認して再試行してください。",
+      "retry_initial": "曲データを取得できませんでした。通信状況を確認して再試行してください。",
+      "schema_mismatch": "この曲データは現在のアプリに対応していません。アプリの更新を確認してください。",
       "retry_action": "再試行"
     },
     "runtime": {
@@ -798,28 +798,28 @@
         "label": "状態",
         "available": "利用可",
         "unavailable": "利用不可",
-        "update_failed_cache": "更新失敗（キャッシュ使用）",
-        "check_not_run": "最新確認未実施"
+        "update_failed_cache": "更新失敗（保存済みを使用中）",
+        "check_not_run": "更新未確認"
       },
       "size": "サイズ",
-      "last_fetched_at": "最終取得日",
+      "last_fetched_at": "取得日時",
       "last_checked_at": "最終確認日時",
       "update_available": "更新があります。必要に応じて「更新を確認」を実行してください。",
-      "check_not_run_info": "最新確認未実施（情報表示）: 必要に応じて「更新を確認」を実行してください。",
-      "update_failed_cache_info": "更新確認に失敗しました。既存データを継続利用しています。",
+      "check_not_run_info": "「更新を確認」で新しい曲データがあるか確認できます。",
+      "update_failed_cache_info": "通信状況を確認して、もう一度「更新を確認」を押してください。",
       "action": {
         "check_updates": "更新を確認",
         "checking": "確認中...",
-        "refetch": "再取得（キャッシュ破棄）"
+        "refetch": "曲データを取得し直す"
       },
       "detail": {
         "fetched_at": "取得日時",
         "generated_at": "生成日",
-        "download_source": "DL元",
+        "download_source": "配信元",
         "download_source_value": "GitHub Releases",
         "latest_result": "直近更新結果",
-        "latest_judgement_note": "最新判定は「更新を確認」で実施します。",
-        "failed_cache_note": "失敗時は既存を使用（初回は利用不可）します。"
+        "latest_judgement_note": "「更新を確認」で新しい曲データがあるか確認でき、取得に失敗しても保存済みの曲データはそのまま残ります。",
+        "failed_cache_note": "取得に失敗しても保存済みの曲データはそのまま残ります。"
       },
       "technical": {
         "title": "技術情報",
@@ -832,14 +832,15 @@
         "action": {
           "copy_logs": "ログコピー"
         },
-        "latest_error": "latest.json取得エラー: {{message}}"
+        "latest_error": "latest.json取得エラー: {{message}}",
+        "service_message": "曲データ更新の診断メッセージ"
       },
       "result": {
         "none": "-",
-        "failed": "失敗: {{message}}",
+        "failed": "曲データを更新できませんでした。通信状況を確認して再試行してください。",
         "up_to_date": "成功: 最新です",
         "updated_success": "成功: 更新を適用しました",
-        "local_cache_failed": "失敗（キャッシュ使用）: {{message}}",
+        "local_cache_failed": "保存済みの曲データを使用しています。通信状況を確認して再試行してください。",
         "success": "成功"
       },
       "verification": {
@@ -849,18 +850,18 @@
         "none": "-"
       },
       "error": {
-        "refetch_default": "再取得（キャッシュ破棄）に失敗しました。",
+        "refetch_default": "曲データを取得し直せませんでした。保存済みの曲データはそのまま残ります。通信状況を確認して再試行してください。",
         "latest_fetch_failed": "latest.json fetch failed: {{status}}",
         "latest_invalid": "latest.json の形式が不正です。",
         "latest_missing": "latest.json の必須項目が不足しています。",
         "unexpected": "予期しないエラー: {{message}}"
       },
       "refetch_confirm": {
-        "title": "再取得（キャッシュ破棄）を実行しますか？",
-        "description": "キャッシュを破棄した後、再ダウンロード・検証・置換を行います。失敗時は既存データを保持します。"
+        "title": "曲データを取得し直しますか？",
+        "description": "曲データを取得し直します。失敗しても保存済みの曲データはそのまま残ります。"
       },
       "refetch_progress": {
-        "title": "再取得（キャッシュ破棄）進捗",
+        "title": "曲データの取得状況",
         "step": {
           "download": "取得",
           "verify": "検証",
@@ -874,10 +875,10 @@
       "usage": "使用量（概算）",
       "usage_unknown": "概算/不明",
       "usage_value": "{{used}} / {{quota}}",
-      "risk": "リスク",
+      "risk": "空き容量",
       "risk_value": {
-        "safe": "余裕",
-        "warning": "注意",
+        "safe": "余裕あり",
+        "warning": "要確認",
         "critical": "不足"
       },
       "action": {
@@ -926,7 +927,7 @@
     },
     "app": {
       "title": "アプリ",
-      "version": "アプリ版本体",
+      "version": "アプリバージョン",
       "build_time": "ビルド日時",
       "offline": "オフライン機能",
       "update": "更新",
