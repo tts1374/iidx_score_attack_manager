@@ -95,6 +95,23 @@ async function openSettings() {
 }
 
 describe('App Score Attack route foundations', () => {
+  it.each(['cached', 'failed', 'schema', 'exception', 'success'] as const)('keeps raw %s update messages out of manual-update toasts', async (kind) => {
+    const fixture = setup();
+    const view = fixture.mount();
+    await waitFor(() => expect(fixture.appDb.hasSongMaster).toHaveBeenCalledTimes(2));
+    await openSettings();
+    const raw = kind === 'schema' ? 'Song master update failed: schema_mismatch' : 'Song master update failed: network_error';
+    if (kind === 'exception') fixture.updateIfNeeded.mockRejectedValueOnce(new Error(raw));
+    else fixture.updateIfNeeded.mockResolvedValueOnce({ ok: kind === 'cached' || kind === 'success', source: kind === 'cached' ? 'local_cache' : 'github_download', message: raw });
+    fireEvent.click(screen.getByRole('button', { name: 'manual update' }));
+    await waitFor(() => expect(view.container.querySelector('.toast')?.textContent).toBe(
+      kind === 'schema' ? 'この曲データは現在のアプリに対応していません。アプリの更新を確認してください。'
+        : kind === 'success' ? '曲データを更新しました。'
+          : '曲データを更新できませんでした。保存済みを使用しています。通信状況を確認して再試行してください。',
+    ));
+    expect(view.container.textContent).not.toContain(raw);
+  });
+
   it('creates online through API then DB, shows credentials and clears the dialog on close', async () => {
     const fixture = setup();
     fixture.mount(true);
@@ -191,11 +208,11 @@ describe('App song master automation', () => {
       return pending.promise;
     });
     fixture.mount();
-    expect(await screen.findByText('楽曲データを取得中です。')).toBeTruthy();
+    expect(await screen.findByText('曲データを取得中です。')).toBeTruthy();
     fixture.setReady(true);
     await act(async () => pending.resolve({ ok: true, source: 'initial_download' }));
-    expect(await screen.findByText('楽曲データを更新しました。')).toBeTruthy();
-    expect(screen.queryByText('楽曲データを取得中です。')).toBeNull();
+    expect(await screen.findByText('曲データを更新しました。')).toBeTruthy();
+    expect(screen.queryByText('曲データを取得中です。')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'スコアタアクション' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'スコアタを作成' }));
     expect(await screen.findByText('create page')).toBeTruthy();
@@ -212,14 +229,14 @@ describe('App song master automation', () => {
     });
     fixture.mount();
     await waitFor(() => expect(fixture.updateIfNeeded).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText('新しい楽曲データが見つかったため更新中です。')).toBeNull();
+    expect(screen.queryByText('新しい曲データが見つかったため更新中です。')).toBeNull();
     act(() => startDownload?.());
-    expect(screen.getByText('新しい楽曲データが見つかったため更新中です。')).toBeTruthy();
+    expect(screen.getByText('新しい曲データが見つかったため更新中です。')).toBeTruthy();
     await openSettings();
     expect(screen.queryByText('manual update')).toBeNull();
     await act(async () => pending.resolve({ ok: true, source: 'github_download' }));
     expect(await screen.findByText('manual update')).toBeTruthy();
-    expect(screen.getByText('楽曲データを更新しました。')).toBeTruthy();
+    expect(screen.getByText('曲データを更新しました。')).toBeTruthy();
   });
 
   it('coalesces repeated Settings requests during an update into one Back step', async () => {
@@ -294,7 +311,7 @@ describe('App song master automation', () => {
     const fixture = setup();
     fixture.mount();
     await waitFor(() => expect(fixture.appDb.hasSongMaster).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText('曲マスタは最新です。')).toBeNull();
+    expect(screen.queryByText('曲データは最新です。')).toBeNull();
     await openSettings();
     fireEvent.click(await screen.findByText('manual update'));
     await waitFor(() => expect(fixture.updateIfNeeded).toHaveBeenCalledTimes(2));
@@ -308,11 +325,11 @@ describe('App song master automation', () => {
     const fixture = setup(false);
     fixture.updateIfNeeded.mockResolvedValueOnce({ ok: false, source: 'initial_download', message: 'network_error' });
     fixture.mount();
-    expect(await screen.findByText('楽曲データを取得できませんでした。通信状況を確認して再試行してください。')).toBeTruthy();
+    expect(await screen.findByText('曲データを取得できませんでした。通信状況を確認して再試行してください。')).toBeTruthy();
     fixture.setReady(true);
     fixture.updateIfNeeded.mockResolvedValueOnce({ ok: true, source: 'initial_download' });
     fireEvent.click(screen.getByRole('button', { name: '再試行' }));
-    expect(await screen.findByText('楽曲データを更新しました。')).toBeTruthy();
+    expect(await screen.findByText('曲データを更新しました。')).toBeTruthy();
     expect(fixture.updateIfNeeded).toHaveBeenCalledTimes(2);
   });
 
@@ -353,8 +370,8 @@ describe('App song master automation', () => {
     fixture.updateIfNeeded.mockResolvedValueOnce(result);
     fixture.mount();
     expect(await screen.findByText(result.message === 'schema_mismatch'
-      ? 'この楽曲データは現在のアプリに対応していません。アプリの更新を確認してください。'
-      : '楽曲データを更新できませんでした。保存済みのデータを使用しています。')).toBeTruthy();
+      ? 'この曲データは現在のアプリに対応していません。アプリの更新を確認してください。'
+      : '曲データを更新できませんでした。保存済みを使用しています。通信状況を確認して再試行してください。')).toBeTruthy();
     await openSettings();
     expect(await screen.findByText('manual update')).toBeTruthy();
   });

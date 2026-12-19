@@ -122,6 +122,64 @@ async function openResetFinal(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('SettingsPage', () => {
+  it('shows one unchecked status and one localized download timestamp', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage {...createProps()} />);
+    const card = within(screen.getByTestId('settings-song-status-chip').closest('.MuiCard-root') as HTMLElement);
+    expect(card.getAllByText(i18n.t('settings.song_data.status.check_not_run'))).toHaveLength(1);
+    expect(card.getAllByText(i18n.t('settings.song_data.last_fetched_at'))).toHaveLength(1);
+    expect(card.queryByText('2026-02-19T00:00:00Z')).toBeNull();
+    await user.click(card.getByRole('button', { name: i18n.t('common.detail') }));
+    expect(card.queryByText('GitHub Releases')).toBeNull();
+    expect(card.queryByText(/キャッシュ|情報表示/)).toBeNull();
+  });
+
+  it.each(['ja', 'en', 'ko'] as const)('isolates cached-update diagnostics in %s', async (language) => {
+    await i18n.changeLanguage(language);
+    const user = userEvent.setup();
+    const props = createProps({ language });
+    const raw = 'Song master update failed. fallback to local cache: network_error';
+    vi.mocked(props.onCheckUpdate).mockResolvedValue({ ok: true, source: 'local_cache', message: raw, latestSha256: null, localSha256: 'abc', checkedAt: '2026-02-19T00:00:00Z' });
+    const view = render(<SettingsPage {...props} />);
+    await user.click(screen.getByRole('button', { name: i18n.t('settings.song_data.action.check_updates') }));
+    const card = within(screen.getByTestId('settings-song-status-chip').closest('.MuiCard-root') as HTMLElement);
+    await user.click(card.getByRole('button', { name: i18n.t('common.detail') }));
+    expect(card.getAllByText(i18n.t('settings.song_data.status.update_failed_cache'))).toHaveLength(1);
+    expect(card.getByRole('alert').textContent).toBe(i18n.t('settings.song_data.update_failed_cache_info'));
+    expect(screen.queryByText(raw)).toBeNull();
+    view.rerender(<SettingsPage {...props} debugModeEnabled />);
+    await user.click(card.getByRole('button', { name: i18n.t('settings.song_data.technical.title') }));
+    expect(card.getByText(raw)).toBeTruthy();
+  });
+
+  it.each(['cached', 'schema', 'exception', 'success'] as const)('keeps the refetch %s result user-facing', async (kind) => {
+    const user = userEvent.setup();
+    const props = createProps();
+    const raw = kind === 'schema' ? 'schema_mismatch: unsupported database' : 'Song master update failed: network_error';
+    if (kind === 'exception') vi.mocked(props.onCheckUpdate).mockRejectedValue(new Error(raw));
+    else vi.mocked(props.onCheckUpdate).mockResolvedValue({ ok: kind !== 'schema', source: kind === 'cached' ? 'local_cache' : 'github_download', message: raw, latestSha256: null, localSha256: 'abc', checkedAt: '2026-02-19T00:00:00Z' });
+    const view = render(<SettingsPage {...props} />);
+    const card = within(screen.getByTestId('settings-song-status-chip').closest('.MuiCard-root') as HTMLElement);
+    await user.click(card.getByRole('button', { name: i18n.t('common.detail') }));
+    await user.click(card.getByRole('button', { name: i18n.t('settings.song_data.action.refetch') }));
+    const confirm = await screen.findByRole('dialog');
+    expect(within(confirm).getByText(i18n.t('settings.song_data.refetch_confirm.description'))).toBeTruthy();
+    await user.click(within(confirm).getByRole('button', { name: i18n.t('settings.song_data.action.refetch') }));
+    const progress = await screen.findByRole('dialog', { name: i18n.t('settings.song_data.refetch_progress.title') });
+    await waitFor(() => expect(props.onCheckUpdate).toHaveBeenCalledWith(true));
+    if (kind !== 'success') {
+      expect(await within(progress).findByText(i18n.t(kind === 'schema' ? 'common.song_data.schema_mismatch' : 'common.song_data.retry_cached'))).toBeTruthy();
+    } else {
+      await waitFor(() => expect(card.getByText(i18n.t('common.song_master.updated'))).toBeTruthy());
+    }
+    expect(screen.queryByText(raw)).toBeNull();
+    await user.click(within(progress).getByRole('button', { name: i18n.t('common.close') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    view.rerender(<SettingsPage {...props} debugModeEnabled />);
+    await user.click(card.getByRole('button', { name: i18n.t('settings.song_data.technical.title') }));
+    expect(card.getByText(raw)).toBeTruthy();
+  });
+
   it('loads and saves the player profile while retaining existing cards and keeping browser identity collapsed', async () => {
     const user = userEvent.setup();
     const props = createProps();

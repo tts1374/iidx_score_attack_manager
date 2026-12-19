@@ -175,13 +175,13 @@
       "disabled": "Debug mode disabled."
     },
     "song_master": {
-      "update_failed": "Failed to update song master.",
+      "update_failed": "Could not update song data. Check your connection and try again.",
       "update_check_failed": "Failed to check updates.",
-      "refetch_failed": "Refetch (discard cache) failed.",
+      "refetch_failed": "Could not download song data again.",
       "updated": "Song data updated.",
-      "post_update_check_failed": "Post-update verification failed.",
-      "up_to_date": "Song master is up to date.",
-      "refetch_exception": "Exception occurred during refetch (discard cache).",
+      "post_update_check_failed": "Could not confirm the updated song data. Download song data again from Settings.",
+      "up_to_date": "Song data is up to date.",
+      "refetch_exception": "An error occurred while downloading song data again.",
       "update_check_exception": "Exception occurred during update check.",
       "startup_error_title": "Song master startup error",
       "unavailable": "Song master not fetched"
@@ -192,11 +192,11 @@
       "update_check_executed": "Song data update check executed.",
       "home_update_banner": "New song data is available. Please update.",
       "home_update_action": "Update",
-      "auto_updating": "New song data was found. Updating now.",
-      "auto_initial": "Downloading song data.",
-      "retry_cached": "Song data could not be updated. Using saved data.",
-      "retry_initial": "Song data could not be downloaded. Check your connection and retry.",
-      "schema_mismatch": "This song data is incompatible with the current app. Check for an app update.",
+      "auto_updating": "New song data found. Updating…",
+      "auto_initial": "Downloading song data…",
+      "retry_cached": "Could not update song data. Using saved data. Check your connection and try again.",
+      "retry_initial": "Could not download song data. Check your connection and try again.",
+      "schema_mismatch": "This song data is not supported by the current app. Check for an app update.",
       "retry_action": "Retry"
     },
     "runtime": {
@@ -800,28 +800,28 @@
         "label": "Status",
         "available": "Available",
         "unavailable": "Unavailable",
-        "update_failed_cache": "Update failed (using cache)",
-        "check_not_run": "Latest check not run"
+        "update_failed_cache": "Update failed (using saved data)",
+        "check_not_run": "Update not checked"
       },
       "size": "Size",
-      "last_fetched_at": "Last fetched",
+      "last_fetched_at": "Downloaded at",
       "last_checked_at": "Last checked",
       "update_available": "An update is available. Run \"Check updates\" if needed.",
-      "check_not_run_info": "Latest check not run (informational). Run \"Check updates\" if needed.",
-      "update_failed_cache_info": "Failed to check updates. Existing data is still in use.",
+      "check_not_run_info": "Select “Check updates” to look for new song data.",
+      "update_failed_cache_info": "Check your connection and select “Check updates” again.",
       "action": {
         "check_updates": "Check updates",
         "checking": "Checking...",
-        "refetch": "Refetch (discard cache)"
+        "refetch": "Download song data again"
       },
       "detail": {
         "fetched_at": "Fetched at",
         "generated_at": "Generated at",
-        "download_source": "Download source",
+        "download_source": "Provider",
         "download_source_value": "GitHub Releases",
         "latest_result": "Latest update result",
-        "latest_judgement_note": "Latest status is determined by running \"Check updates\".",
-        "failed_cache_note": "On failure, existing data is used (unavailable on first run)."
+        "latest_judgement_note": "“Check updates” looks for new song data, and your saved song data remains even if the download fails.",
+        "failed_cache_note": "Your saved song data remains even if the download fails."
       },
       "technical": {
         "title": "Technical info",
@@ -834,14 +834,15 @@
         "action": {
           "copy_logs": "Copy logs"
         },
-        "latest_error": "latest.json error: {{message}}"
+        "latest_error": "latest.json error: {{message}}",
+        "service_message": "Song data update diagnostic message"
       },
       "result": {
         "none": "-",
-        "failed": "Failed: {{message}}",
+        "failed": "Could not update song data. Check your connection and try again.",
         "up_to_date": "Success: Up to date",
         "updated_success": "Success: Update applied",
-        "local_cache_failed": "Failed (using cache): {{message}}",
+        "local_cache_failed": "Using saved song data. Check your connection and try again.",
         "success": "Success"
       },
       "verification": {
@@ -851,18 +852,18 @@
         "none": "-"
       },
       "error": {
-        "refetch_default": "Refetch (discard cache) failed.",
+        "refetch_default": "Could not download song data again. Your saved song data remains. Check your connection and try again.",
         "latest_fetch_failed": "latest.json fetch failed: {{status}}",
         "latest_invalid": "latest.json format is invalid.",
         "latest_missing": "latest.json is missing required fields.",
         "unexpected": "Unexpected error: {{message}}"
       },
       "refetch_confirm": {
-        "title": "Run refetch (discard cache)?",
-        "description": "After discarding cache, the app downloads, verifies, and replaces data again. Existing data is kept if it fails."
+        "title": "Download song data again?",
+        "description": "Download song data again. Your saved song data remains even if the download fails."
       },
       "refetch_progress": {
-        "title": "Refetch progress (discard cache)",
+        "title": "Song data download status",
         "step": {
           "download": "Download",
           "verify": "Verify",
@@ -876,10 +877,10 @@
       "usage": "Usage (estimate)",
       "usage_unknown": "Estimated / unknown",
       "usage_value": "{{used}} / {{quota}}",
-      "risk": "Risk",
+      "risk": "Free space",
       "risk_value": {
-        "safe": "Safe",
-        "warning": "Warning",
+        "safe": "Enough available",
+        "warning": "Check available space",
         "critical": "Critical"
       },
       "action": {

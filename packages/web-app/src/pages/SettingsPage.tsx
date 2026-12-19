@@ -34,6 +34,7 @@ import type { AppLanguage } from '../i18n';
 import { ContextHelp } from '../components/ContextHelp';
 import { resolveSongMasterRuntimeConfig } from '../services/song-master-config';
 import { resolveErrorMessage } from '../utils/error-i18n';
+import { songMasterResultKey } from '../utils/song-master-result';
 
 export type AppSwStatus = 'update_available' | 'enabled' | 'unregistered';
 
@@ -133,8 +134,6 @@ interface HealthReason {
   reasonKey: string;
   a: HealthAction;
 }
-
-type TranslationFn = (...args: any[]) => string;
 
 const runtimeConfig = resolveSongMasterRuntimeConfig(import.meta.env);
 const AUTO_DELETE_DAYS_MIN = 1;
@@ -342,17 +341,6 @@ function healthStyle(l: HealthLevel): { icon: JSX.Element; color: 'success' | 'w
     };
   }
   return { icon: <ErrorOutlineIcon color="error" />, color: 'error', border: 'var(--danger-border)', bg: 'var(--danger-bg)' };
-}
-
-function fmtSongResult(r: SongMasterActionResult | null, t: TranslationFn): string {
-  if (!r) return t('settings.song_data.result.none');
-  if (!r.ok) return t('settings.song_data.result.failed', { message: r.message ?? t('common.unknown') });
-  if (r.source === 'up_to_date') return t('settings.song_data.result.up_to_date');
-  if (r.source === 'github_download' || r.source === 'initial_download') return t('settings.song_data.result.updated_success');
-  if (r.source === 'local_cache') {
-    return t('settings.song_data.result.local_cache_failed', { message: r.message ?? t('common.unknown') });
-  }
-  return r.message ?? t('settings.song_data.result.success');
 }
 
 function refetchStepState(phase: RefetchPhase, step: 'download' | 'verify' | 'save' | 'complete'): { m: string; c: string } {
@@ -606,6 +594,10 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
       const action = await props.onCheckUpdate(false);
       setLastSongAction(action);
       setLatestCheckedAt(action.checkedAt);
+      if (!action.ok || action.source === 'local_cache') {
+        setCheckOutcome('check_failed');
+        return;
+      }
       const res = await fetch(runtimeConfig.latestJsonUrl, { cache: 'no-store' });
       setLatestCode(res.status);
       if (!res.ok) {
@@ -685,20 +677,27 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
       const action = await props.onCheckUpdate(true);
       setLastSongAction(action);
       setLatestCheckedAt(action.checkedAt);
+      if (!action.ok || action.source === 'local_cache') {
+        setCheckOutcome('check_failed');
+        setRefetchError(t(songMasterResultKey(action, hasLocalSongMaster)));
+        setRefetchPhase('failed');
+        return;
+      }
       setRefetchPhase('verify');
       await sleep(120);
       setRefetchPhase('save');
       await sleep(120);
-      if (!action.ok) {
-        throw new Error(action.message ?? t('settings.song_data.error.refetch_default'));
-      }
       setCheckOutcome('latest');
       setRefetchPhase('complete');
     } catch (error) {
-      setRefetchError(resolveErrorMessage(t, error, 'error.description.generic'));
+      const message = error instanceof Error ? error.message : String(error);
+      setLatestError(message);
+      setLastSongAction({ ok: false, source: 'error', message, latestSha256: null, localSha256: null, checkedAt: new Date().toISOString() });
+      setCheckOutcome('check_failed');
+      setRefetchError(t(songMasterResultKey({ ok: false, source: 'error', message }, hasLocalSongMaster)));
       setRefetchPhase('failed');
     }
-  }, [props, t]);
+  }, [hasLocalSongMaster, props, t]);
 
   const copyLogs = React.useCallback(async () => {
     const selected = props.logs.slice(0, LOG_COPY_LIMIT);
@@ -882,9 +881,6 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
         <Typography variant="h6" component="h2" fontWeight={700}>
           {t('settings.language.title')}
         </Typography>
-        <Typography variant="body2" sx={{ color: 'var(--text-subtle)' }}>
-          {t('settings.language.description')}
-        </Typography>
         <TextField
           select
           size="small"
@@ -900,7 +896,7 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
       </Card>
 
       <Card variant="outlined" sx={cardSx}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
           <Typography variant="h6" component="h2" fontWeight={700}>
             {t('settings.song_data.title')}
           </Typography>
@@ -913,9 +909,8 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
           />
         </Box>
         <List dense disablePadding>
-          {row(t('settings.song_data.status.label'), t(songStatusKey(songStatus)))}
           {row(t('settings.song_data.size'), fmtBytes(props.songMasterMeta.song_master_byte_size ?? null, unknownText))}
-          {row(t('settings.song_data.last_fetched_at'), props.songMasterMeta.song_master_downloaded_at ?? noneText)}
+          {row(t('settings.song_data.last_fetched_at'), fmtDate(props.songMasterMeta.song_master_downloaded_at ?? null, dateLocale, noneText))}
           {row(t('settings.song_data.last_checked_at'), fmtDate(latestCheckedAt, dateLocale, noneText))}
         </List>
         {songUpdateAvailable ? (
@@ -923,14 +918,11 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
             {t('settings.song_data.update_available')}
           </Alert>
         ) : null}
-        {songStatus === 'check_not_run' ? (
-          <Typography variant="body2" sx={{ color: 'var(--text-subtle)' }}>
-            {t('settings.song_data.check_not_run_info')}
-          </Typography>
-        ) : null}
         {songStatus === 'update_failed_cache' ? (
           <Alert severity="warning" variant="outlined">
-            {t('settings.song_data.update_failed_cache_info')}
+            {lastSongAction?.message?.includes('schema_mismatch')
+              ? t('common.song_data.schema_mismatch')
+              : t('settings.song_data.update_failed_cache_info')}
           </Alert>
         ) : null}
         <Button variant="contained" disabled={props.busy || runningCheck} onClick={() => void handleCheckLatest()}>
@@ -945,31 +937,22 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
           <AccordionDetails sx={{ pt: 0, display: 'grid', gap: 2 }}>
             <List dense disablePadding>
               {row(
-                t('settings.song_data.detail.fetched_at'),
-                fmtDate(props.songMasterMeta.song_master_downloaded_at ?? null, dateLocale, noneText),
-              )}
-              {row(
                 t('settings.song_data.detail.generated_at'),
-                props.songMasterMeta.song_master_generated_at ?? props.songMasterMeta.song_master_updated_at ?? noneText,
+                fmtDate(props.songMasterMeta.song_master_generated_at ?? props.songMasterMeta.song_master_updated_at ?? null, dateLocale, noneText),
               )}
-              {row(t('settings.song_data.detail.download_source'), t('settings.song_data.detail.download_source_value'))}
               {row(
                 t('settings.song_data.detail.latest_result'),
-                fmtSongResult(lastSongAction, (key, options) => String(t(key, options as never))),
+                lastSongAction ? t(songMasterResultKey(lastSongAction, hasLocalSongMaster)) : t('settings.song_data.result.none'),
               )}
             </List>
             <Stack spacing={0.5}>
               <Typography variant="caption" sx={{ color: 'var(--text-subtle)' }}>
                 {t('settings.song_data.detail.latest_judgement_note')}
               </Typography>
-              <Typography variant="caption" sx={{ color: 'var(--text-subtle)' }}>
-                {t('settings.song_data.detail.failed_cache_note')}
-              </Typography>
             </Stack>
             <Box>
               <Button
                 variant="outlined"
-                color="error"
                 size="small"
                 disabled={props.busy || runningCheck}
                 onClick={() => setRefetchConfirmOpen(true)}
@@ -994,6 +977,8 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
                 {row(t('settings.song_data.technical.latest_status_code'), latestCode === null ? noneText : String(latestCode))}
                 {row(t('settings.song_data.technical.download_url'), sqliteDownloadUrl, true)}
                 {row(t('settings.song_data.technical.verification'), verification)}
+                {row(t('settings.song_data.detail.download_source'), t('settings.song_data.detail.download_source_value'))}
+                {row(t('settings.song_data.technical.service_message'), lastSongAction?.message ?? noneText, true)}
               </List>
               <Stack direction="row" spacing={1} alignItems="center">
                 <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} onClick={() => void copyLogs()}>
@@ -1317,8 +1302,8 @@ export function SettingsPage(props: SettingsPageProps): JSX.Element {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setRefetchConfirmOpen(false)}>{t('common.cancel')}</Button>
-          <Button color="error" variant="contained" onClick={() => void runRefetch()}>
-            {t('common.execute')}
+          <Button variant="contained" onClick={() => void runRefetch()}>
+            {t('settings.song_data.action.refetch')}
           </Button>
         </DialogActions>
       </Dialog>

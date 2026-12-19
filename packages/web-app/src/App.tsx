@@ -89,6 +89,7 @@ import {
   resolveRawImportPayloadParam,
 } from './utils/payload-url';
 import { resolveErrorMessage } from './utils/error-i18n';
+import { songMasterResultKey } from './utils/song-master-result';
 import { consumeWhatsNewVisibility } from './utils/whats-new';
 import { CURRENT_VERSION } from './version';
 import { captureScoreAttackAdminToken, matchScoreAttackAdminPath, matchScoreAttackResultsPath } from './utils/score-attack-route';
@@ -1966,7 +1967,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
           if (!result.ok) {
             const message = result.message ?? t('common.song_master.update_failed');
             if (!automatic) {
-              pushToast(message);
+              pushToast(t(songMasterResultKey(result, snapshot.songReady)));
             }
             appendRuntimeLog({
               level: result.source === 'local_cache' ? 'warn' : 'error',
@@ -1988,8 +1989,8 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
           if (!automatic && result.source === 'up_to_date') {
             pushToast(t('common.song_master.up_to_date'));
           }
-          if (!automatic && result.message) {
-            pushToast(result.message);
+          if (!automatic && result.source === 'local_cache') {
+            pushToast(t(songMasterResultKey(result, snapshot.songReady)));
           }
           appendRuntimeLog({
             level: result.source === 'local_cache' ? 'warn' : 'info',
@@ -2005,11 +2006,11 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
           });
           return actionResult;
         } catch (error) {
-          const message = resolveErrorMessage(t, error, 'error.description.generic');
+          const message = error instanceof Error ? error.message : String(error);
           setSongMasterUpdateError(message);
           setSongMasterErrorDismissed(false);
           if (!automatic) {
-            pushToast(message);
+            pushToast(t(songMasterResultKey({ ok: false, source: 'error', message }, songMasterReady)));
           }
           appendRuntimeLog({
             level: 'error',
@@ -2038,7 +2039,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
       songMasterUpdateInFlightRef.current = task;
       return task;
     },
-    [appendRuntimeLog, pushToast, refreshSettingsSnapshot, songMasterService, t],
+    [appendRuntimeLog, pushToast, refreshSettingsSnapshot, songMasterReady, songMasterService, t],
   );
 
   const autoUpdateSongMaster = React.useCallback(() => updateSongMaster(false, true), [updateSongMaster]);
