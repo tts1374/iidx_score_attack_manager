@@ -1,9 +1,10 @@
+import { gzipSync } from 'node:zlib';
 import React from 'react';
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Root } from 'react-dom/client';
-import { PAYLOAD_VERSION, buildTournamentDefHash, encodeTournamentPayload } from '@iidx/shared';
+import { DECOMPRESSED_PAYLOAD_MAX_BYTES, PAYLOAD_VERSION, buildTournamentDefHash, encodeTournamentPayload } from '@iidx/shared';
 import {
   buildImportAckMessage,
   IMPORT_DELEGATION_BROADCAST_ACK_TIMEOUT_MS as BROADCAST_WAIT,
@@ -152,5 +153,49 @@ describe('import delegation entry with simulated communication (no app services 
     await user.click(help);
     await user.click(screen.getByRole('button', { name: i18n.t('common.close') }));
     expect(document.activeElement).toBe(help);
+  });
+});
+
+describe('invalid import link while another tab holds the lock', () => {
+  function compressedParam(text: string): string {
+    return `?p=${encodeURIComponent(gzipSync(text).toString('base64'))}`;
+  }
+
+  it.each([
+    ['INVALID_PARAM', 'invalid_param', ''],
+    ['DECODE_ERROR', 'decode_error', '?p=%E0%A4%A'],
+    ['DECOMPRESS_ERROR', 'decompress_error', `?p=${Buffer.from('not gzip').toString('base64url')}`],
+    ['JSON_ERROR', 'json_error', compressedParam('{')],
+    ['SCHEMA_ERROR', 'schema_error', compressedParam(JSON.stringify({ v: PAYLOAD_VERSION }))],
+    ['TOO_LARGE', 'too_large', compressedParam(' '.repeat(DECOMPRESSED_PAYLOAD_MAX_BYTES + 1))],
+    ['UNSUPPORTED_VERSION', 'unsupported_version', compressedParam(JSON.stringify({ v: PAYLOAD_VERSION + 1 }))],
+  ])('shows a translated reason for %s and keeps its code in technical information', async (code, reason, search) => {
+    window.location.search = search;
+    await act(async () => { await import('./main'); });
+
+    expect(screen.getByRole('heading', { name: i18n.t('common.invalid_import_link.title') })).toBeTruthy();
+    expect(screen.getByText(i18n.t(`import.error.${reason}`))).toBeTruthy();
+    expect(screen.getByText(i18n.t('import.remedy.open_link'))).toBeTruthy();
+    expect(document.body.textContent).not.toContain(code);
+    expect(document.body.textContent).not.toContain(reason);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const user = userEvent.setup();
+    const help = screen.getByRole('button', { name: i18n.t('common.technical_info') });
+    await user.click(help);
+    expect(screen.getByRole('dialog', { name: i18n.t('common.technical_info') }).textContent).toContain(code);
+    expect(screen.queryByRole('main')).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByText(code)).toBeNull());
+    expect(document.activeElement).toBe(help);
+
+    await user.click(screen.getByRole('button', { name: i18n.t('common.open_app') }));
+    expect(mocks.home).toHaveBeenCalledTimes(1);
+    expect(mocks.home).toHaveBeenCalledWith('/iidx_score_attack_manager/');
+    expect(mocks.lock).toHaveBeenCalledTimes(1);
+    expect(mocks.lock).toHaveBeenCalledWith('iidx-score-attack-web-lock');
+    expect(mocks.broadcast).not.toHaveBeenCalled();
+    expect(mocks.storage).not.toHaveBeenCalled();
+    expect(mocks.services).not.toHaveBeenCalled();
   });
 });

@@ -11,7 +11,7 @@ import i18n, { APP_LANGUAGE_SETTING_KEY, ensureI18n, normalizeLanguage } from '.
 import { createAppServices } from './services/app-services';
 import { AppServicesProvider } from './services/context';
 import { muiTheme } from './theme/mui-theme';
-import { resolveImportPayloadFromLocation } from './utils/import-confirm';
+import { resolveImportPayloadFromLocation, type ImportConfirmErrorCode } from './utils/import-confirm';
 import {
   IMPORT_DELEGATION_BROADCAST_ACK_TIMEOUT_MS,
   IMPORT_DELEGATION_CHANNEL,
@@ -52,7 +52,7 @@ interface ImportDelegationScreenProps {
 }
 
 interface InvalidImportLinkScreenProps {
-  code: string;
+  code: ImportConfirmErrorCode;
   message: string;
 }
 
@@ -373,14 +373,17 @@ function InvalidImportLinkScreen(props: InvalidImportLinkScreenProps): JSX.Eleme
 
   return (
     <main className="page startupShell">
-      <section className="warningBox startupCard">
+      <section className="warningBox startupCard startupFailureCard">
         <h1>{t('common.invalid_import_link.title')}</h1>
-        <p className="importConfirmErrorCode">{props.code}</p>
-        <p>{props.message}</p>
+        <p>{t(`import.error.${props.code.toLowerCase()}`)}</p>
+        <p>{t('import.remedy.open_link')}</p>
         <div className="actions startupActionRow">
           <button type="button" className="primaryActionButton" onClick={navigateToHome}>
             {t('common.open_app')}
           </button>
+          <ContextHelp title={t('common.technical_info')}>
+            <p className="startupDiagnostics">{props.code}</p>
+          </ContextHelp>
         </div>
       </section>
     </main>
