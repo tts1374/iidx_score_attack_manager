@@ -4,6 +4,9 @@ export interface PublicCatalogEnv {
   RATE_LIMIT_SALT: string;
   RATE_LIMIT_MAX_REQUESTS?: string;
   RATE_LIMIT_WINDOW_SECONDS?: string;
+  SA_OCR_RATE_LIMIT?: RateLimit;
+  SA_SUBMISSIONS_RATE_LIMIT?: RateLimit;
+  SA_TOURNAMENT_CREATE_RATE_LIMIT?: RateLimit;
   EVIDENCE_BUCKET?: R2Bucket;
   GEMINI_API_KEY?: string;
   OCR_SIGNING_SECRET?: string;

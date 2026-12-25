@@ -5,10 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256Text, type RankingResponse, type ScoreAttackSubmissionPayload, type ScoreAttackSubmissionResponse, type ScoreAttackTournamentCreateResponse, type ScoreAttackAdminSubmissionsResponse } from '@iidx/shared';
 import { createWorkerHandler } from '../src/index.js';
 import type { PublicCatalogEnv } from '../src/env.js';
+import { buildRequestFingerprint } from '../src/rate-limit.js';
 import { D1ScoreAttackRepository } from '../src/sa/repository.js';
 import { sha256Hex, signOcrToken } from '../src/sa/ocr.js';
 
 const ORIGIN = 'https://example.com';
+const CLIENT_IP = '192.0.2.1';
 const BROWSER = 'b47b3340-15ed-4ab7-a58f-67c6dd7079b4';
 const OTHER = '224211e7-4ec0-43e3-a570-3101711938aa';
 const THIRD = 'b3248e19-607b-42c4-9d05-7eb66c078234';
@@ -63,7 +65,12 @@ async function setup(fetchImpl?: typeof fetch, nullable = true) {
     return object ? { body: new Blob([object.bytes]).stream(), httpMetadata: { contentType: object.contentType } } : null;
   });
   const del = vi.fn(async (key: string) => { objects.delete(key); });
+  const limitOcr = vi.fn<RateLimit['limit']>().mockResolvedValue({ success: true });
+  const limitSubmissions = vi.fn<RateLimit['limit']>().mockResolvedValue({ success: true });
+  const limitTournamentCreate = vi.fn<RateLimit['limit']>().mockResolvedValue({ success: true });
   const env: PublicCatalogEnv = { DB: db, ALLOWED_ORIGINS: ORIGIN, RATE_LIMIT_SALT: 'test-salt',
+    SA_OCR_RATE_LIMIT: { limit: limitOcr }, SA_SUBMISSIONS_RATE_LIMIT: { limit: limitSubmissions },
+    SA_TOURNAMENT_CREATE_RATE_LIMIT: { limit: limitTournamentCreate },
     EVIDENCE_BUCKET: { put, get, delete: del } as unknown as R2Bucket, OCR_SIGNING_SECRET: SECRET,
     ...(fetchImpl ? { GEMINI_API_KEY: 'mock-key' } : {}) };
   let nowMs = NOW;
@@ -73,7 +80,7 @@ async function setup(fetchImpl?: typeof fetch, nullable = true) {
   const waitUntil = vi.fn((promise: Promise<unknown>) => { pending.push(promise); });
   const context = { waitUntil } as unknown as ExecutionContext;
   const call = (path: string, method = 'GET', body?: BodyInit, extra: HeadersInit = {}, ctx: ExecutionContext = context) => {
-    const headers = new Headers({ Origin: ORIGIN });
+    const headers = new Headers({ Origin: ORIGIN, 'CF-Connecting-IP': CLIENT_IP });
     new Headers(extra).forEach((v, k) => headers.set(k, v));
     return handler.fetch!(new Request(`https://api.example.com${path}`, { method, headers, ...(body === undefined ? {} : { body }) }) as Request<unknown, IncomingRequestCfProperties>, env, ctx) as Promise<Response>;
   };
@@ -104,7 +111,8 @@ async function setup(fetchImpl?: typeof fetch, nullable = true) {
   const token = async (patch: { bytes?: Uint8Array; exScore?: number; missCount?: number; nowMs?: number } = {}) => signOcrToken({
     imageSha256: await sha256Hex(patch.bytes ?? WEBP), exScore: patch.exScore ?? 190, missCount: patch.missCount ?? 5 }, SECRET, { nowMs: patch.nowMs ?? NOW });
   const next = () => { nowMs += 1000; };
-  return { db, sqlite, repository, env, objects, put, get, del, call, create, created, tournament, base, admin, payload, form, submit, review, token, next, waitUntil, pending };
+  return { db, sqlite, repository, env, objects, put, get, del, call, create, created, tournament, base, admin, payload, form, submit, review, token, next, waitUntil, pending,
+    limitOcr, limitSubmissions, limitTournamentCreate };
 }
 
 async function expectError(response: Response, status: number, code: string) {
@@ -499,16 +507,24 @@ describe('results and route integration', () => {
     expect(body.songRankings[2]!.entries[0]).toMatchObject({ maxDiff: null, aaaDiff: null, rankGrade: null });
   });
 
-  it('wires OCR notes resolution through the actual router, then accepts its signed token', async () => {
+  it('uses independent rate limiters through tournament creation, OCR and signed submission', async () => {
     const extracted = { exScore: 190, missCount: 5, pgreat: 90, great: 10, bad: 2, poor: 3, detectedSide: '2P', detectedEnv: 'INF', playOption: 'MIRROR', confidence: 'high' };
     const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(extracted) }] } }] }));
     const s = await setup(fetchImpl);
+    const key = buildRequestFingerprint(new Request('https://api.example.com', {
+      headers: { 'CF-Connecting-IP': CLIENT_IP },
+    }), s.env.RATE_LIMIT_SALT);
+    expect(s.limitTournamentCreate.mock.calls).toEqual([[{ key }]]);
+    expect(s.limitOcr).not.toHaveBeenCalled();
     const form = s.form(); form.delete('payload'); form.set('songId', s.payload.songId);
     const response = await s.call('/api/sa/ocr', 'POST', form, { 'X-Browser-Id': BROWSER });
     expect(response.status).toBe(200);
+    expect(s.limitOcr.mock.calls).toEqual([[{ key }]]);
+    expect(s.limitSubmissions).not.toHaveBeenCalled();
     const ocr = await response.json() as { ocrToken: string };
     expect(ocr.ocrToken).toBeTypeOf('string');
     expect(await (await s.submit({ ocrStatus: 'verified', ocrToken: ocr.ocrToken })).json()).toMatchObject({ submission: { status: 'approved' } });
+    expect(s.limitSubmissions.mock.calls).toEqual([[{ key }]]);
     extracted.exScore = 202; extracted.pgreat = 96;
     const over = s.form(); over.delete('payload'); over.set('songId', s.payload.songId);
     expect(await (await s.call('/api/sa/ocr', 'POST', over, { 'X-Browser-Id': BROWSER })).json()).toMatchObject({ ocrStatus: 'mismatch', checks: { withinNotesLimit: false } });
