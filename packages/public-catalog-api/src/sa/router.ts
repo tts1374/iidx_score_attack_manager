@@ -10,6 +10,7 @@ import {
 } from '@iidx/shared';
 import { createCorsHeaders, createVaryHeaders, resolveCorsContext } from '../cors.js';
 import { parsePublicCatalogConfig, type PublicCatalogEnv } from '../env.js';
+import { buildRequestFingerprint } from '../rate-limit.js';
 import {
   D1ScoreAttackRepository,
   toScoreAttackTournament,
@@ -17,7 +18,7 @@ import {
   toSubmission,
   type ScoreAttackRepository,
 } from './repository.js';
-import { handleScoreAttackOcrRequest } from './ocr.js';
+import { handleScoreAttackOcrRequest, ocrRateLimitedResponse } from './ocr.js';
 import { ScoreAttackRequestError } from './request.js';
 import { getEvidence, reviewInput, submitScore } from './submissions.js';
 import { buildResults } from './results.js';
@@ -198,6 +199,16 @@ export async function handleScoreAttackRequest(
     if (!collection && !item && !settings && !ocr && !image && !submissions && !adminList && !review && !results) throw new ScoreAttackRequestError(404, 'NOT_FOUND', 'route not found');
     if (request.method === 'OPTIONS') return respond(204);
     if (!methods.includes(request.method)) throw new ScoreAttackRequestError(405, 'BAD_REQUEST', 'method not allowed');
+    if (ocr || submissions || collection) {
+      const limiter = ocr ? env.SA_OCR_RATE_LIMIT
+        : submissions ? env.SA_SUBMISSIONS_RATE_LIMIT : env.SA_TOURNAMENT_CREATE_RATE_LIMIT;
+      if (!limiter) throw new Error('Score attack rate limit binding is required');
+      const { success } = await limiter.limit({ key: buildRequestFingerprint(request, config.rateLimitSalt) });
+      if (!success) {
+        if (ocr) return ocrRateLimitedResponse(origin);
+        throw new ScoreAttackRequestError(429, 'RATE_LIMITED', 'rate limit exceeded');
+      }
+    }
     const repository = dependencies.createScoreAttackRepository?.(env.DB) ?? new D1ScoreAttackRepository(env.DB);
     const randomUUID = dependencies.randomUUID ?? (() => crypto.randomUUID());
     const now = dependencies.now ?? (() => new Date());

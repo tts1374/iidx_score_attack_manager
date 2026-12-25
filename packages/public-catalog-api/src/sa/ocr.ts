@@ -231,25 +231,38 @@ export interface ScoreAttackOcrOptions {
   resolveNotesBySongId?: (songId: string) => Promise<number | null>;
 }
 
+function ocrResponse(status: number, body: unknown, allowedOrigin?: string | null): Response {
+  const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Origin' });
+  if (allowedOrigin) {
+    headers.set('Access-Control-Allow-Origin', allowedOrigin);
+    headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    headers.set('Access-Control-Allow-Headers', 'Content-Type, X-Browser-Id');
+  }
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+export function ocrRateLimitedResponse(allowedOrigin?: string | null): Response {
+  const body: OcrResult = {
+    ocrStatus: 'rate_limited', verified: false, fallbackToManual: true,
+    error: { code: 'OCR_RATE_LIMITED', message: 'OCR is temporarily unavailable. Enter the result manually.' },
+  };
+  return ocrResponse(429, body, allowedOrigin);
+}
+
 export async function handleScoreAttackOcrRequest(
   request: Request,
   env: PublicCatalogEnv,
   options: ScoreAttackOcrOptions = {},
 ): Promise<Response> {
-  const respond = (status: number, body: unknown): Response => {
-    const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Origin' });
-    if (options.allowedOrigin) {
-      headers.set('Access-Control-Allow-Origin', options.allowedOrigin);
-      headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
-      headers.set('Access-Control-Allow-Headers', 'Content-Type, X-Browser-Id');
-    }
-    return new Response(JSON.stringify(body), { status, headers });
-  };
+  const respond = (status: number, body: unknown): Response => ocrResponse(status, body, options.allowedOrigin);
   const error = (status: number, code: ScoreAttackApiErrorCode, message: string): Response => respond(status, { error: { code, message } });
   const failure = (rateLimited = false): Response => {
-    const body: OcrResult = { ocrStatus: rateLimited ? 'rate_limited' : 'failed', verified: false, fallbackToManual: true,
-      error: { code: rateLimited ? 'OCR_RATE_LIMITED' : 'OCR_FAILED', message: rateLimited ? 'OCR is temporarily unavailable. Enter the result manually.' : 'OCR could not read this image. Enter the result manually.' } };
-    return respond(rateLimited ? 429 : 422, body);
+    if (rateLimited) return ocrRateLimitedResponse(options.allowedOrigin);
+    const body: OcrResult = {
+      ocrStatus: 'failed', verified: false, fallbackToManual: true,
+      error: { code: 'OCR_FAILED', message: 'OCR could not read this image. Enter the result manually.' },
+    };
+    return respond(422, body);
   };
   if (!UUID.test(request.headers.get('X-Browser-Id') ?? '')) return error(400, 'BAD_REQUEST', 'A valid X-Browser-Id is required.');
   if (request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'multipart/form-data') {

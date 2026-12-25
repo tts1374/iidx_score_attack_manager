@@ -16,7 +16,10 @@ const input = {
   id, title: ' Tournament ', hashtag: '#IIDX_SA', organizerName: ' Host ', ruleSummary: ' Rules ',
   startDate: '2026-02-01', endDate: '2026-02-28', songs: [song, { ...song, title: 'Second', chartId: 123, notes: null }],
 };
-const env = { DB: {} as D1Database, ALLOWED_ORIGINS: origin, RATE_LIMIT_SALT: 'test-salt' } satisfies PublicCatalogEnv;
+const env = {
+  DB: {} as D1Database, ALLOWED_ORIGINS: origin, RATE_LIMIT_SALT: 'test-salt',
+  SA_TOURNAMENT_CREATE_RATE_LIMIT: { limit: async () => ({ success: true }) },
+} satisfies PublicCatalogEnv;
 const context = {} as ExecutionContext;
 
 function setup(repository: ScoreAttackRepository = new MemoryRepository()) {
