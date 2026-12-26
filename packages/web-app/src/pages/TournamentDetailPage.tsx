@@ -43,6 +43,7 @@ import { buildScoreShareText } from '../services/score-share';
 import { ScoreAttackClientError } from '../services/score-attack-client';
 import { buildScoreAttackResultsPath, buildScoreAttackAdminPath, readScoreAttackAdminToken, writeScoreAttackAdminToken } from '../utils/score-attack-route';
 import { validateSubmissionBounds } from '@iidx/shared';
+import { BatchRegisterEntry } from './BatchRegisterPage';
 
 export type TournamentDetailReturnReason = 'back' | 'saved' | 'replaced' | 'shared';
 
@@ -59,6 +60,7 @@ interface TournamentDetailPageProps {
   detail: TournamentDetailItem;
   todayDate: string;
   onOpenSubmit: (chartId: number) => void;
+  onOpenBatchRegister?: () => void;
   onUpdated: () => Promise<void> | void;
   onOpenSettings: () => void;
   debugModeEnabled: boolean;
@@ -869,16 +871,19 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
     return () => { cancelled = true; };
   }, [draftStore, online, props.detail, t]);
 
-  const onlinePendingCharts = localSavedCharts.filter(chart => !scoreDrafts[chart.chartId]?.draft.submissionStatus);
+  const onlineSavedCharts = localSavedCharts.filter(chart => scoreDrafts[chart.chartId]);
+  const deferredCount = draftsLoading ? 0 : localSavedCount - onlineSavedCharts.length;
+  const onlinePendingCharts = onlineSavedCharts.filter(chart => !scoreDrafts[chart.chartId]?.draft.submissionStatus);
   const onlineLabel = onlineBusy ? t('score_attack.submission.submitting')
-    : onlinePendingCharts.length > 0 ? t('score_attack.batch.submit_pending', { count: onlinePendingCharts.length })
-    : t('score_attack.batch.resubmit');
-  const onlineTargets = onlinePendingCharts.length ? onlinePendingCharts : localSavedCharts;
+    : onlinePendingCharts.length ? t('score_attack.batch.submit_pending', { count: onlinePendingCharts.length })
+    : onlineSavedCharts.length ? t('score_attack.batch.resubmit') : t('score_attack.submission.submit');
+  const onlineTargets = onlinePendingCharts.length ? onlinePendingCharts : onlineSavedCharts;
   const autoCount = onlineTargets.filter(chart => scoreDrafts[chart.chartId]?.draft.verificationTier === 'auto_approved').length;
   const onlineSummary = t('score_attack.tiers.send_summary', { count: onlineTargets.length, auto: autoCount, review: onlineTargets.length - autoCount });
 
   const submitOnline = async () => {
-    if (!online || onlineLock.current || draftsLoading) return;
+    const firstLocalChart = localSavedCharts[0];
+    if (!online || onlineLock.current || draftsLoading || !firstLocalChart) return;
     onlineLock.current = true;
     setOnlineBusy(true);
     setOnlineNotice(null);
@@ -893,8 +898,12 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
         setOnlineNotice(t('score_attack.error.unavailable'));
         return;
       }
+      if (!onlineSavedCharts.length) {
+        setOnlineNotice(t('score_attack.batch.draft_required', { title: firstLocalChart.title }));
+        return;
+      }
       const fresh: Record<number, SavedScoreDraft> = {};
-      for (const chart of localSavedCharts) {
+      for (const chart of onlineSavedCharts) {
         const saved = await draftStore.load(props.detail.tournamentUuid, chart.chartId, props.detail.remoteTournamentId!);
         if (!saved || !saved.draft.payload.djName.trim()
           || (saved.draft.payload.exScore !== null && !validateSubmissionBounds({ ...saved.draft.payload, exScore: saved.draft.payload.exScore, notes: chart.notes ?? null }).ok)
@@ -905,8 +914,8 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
         fresh[chart.chartId] = saved;
       }
       setScoreDrafts(fresh);
-      const pending = localSavedCharts.filter(chart => !fresh[chart.chartId]?.draft.submissionStatus);
-      const targets = pending.length ? pending : localSavedCharts;
+      const pending = onlineSavedCharts.filter(chart => !fresh[chart.chartId]?.draft.submissionStatus);
+      const targets = pending.length ? pending : onlineSavedCharts;
       const browserId = await appDb.getOrCreateBrowserId();
       let remoteSongs: Awaited<ReturnType<typeof scoreAttackClient.getTournament>> | undefined;
       for (const chart of targets) {
@@ -1568,6 +1577,9 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
         </section>
       ) : null}
 
+      {online && isActivePeriod && props.detail.charts.length > 0 && props.onOpenBatchRegister && (
+        <BatchRegisterEntry onOpen={props.onOpenBatchRegister} />
+      )}
       <section>
         <h2>{t('tournament_detail.chart.heading')}</h2>
         {showChartResolveAlert ? (
@@ -1948,6 +1960,9 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
             style={online ? { gridColumn: '1 / -1' } : undefined}>
             {online ? onlineSummary : submitSummaryText}
           </p>
+          {online && deferredCount > 0 && (
+            <p className="detailSubmitSubInfo" style={{ gridColumn: '1 / -1' }}>{t('batch_register.deferred', { count: deferredCount })}</p>
+          )}
           {onlineNotice ? <Alert severity="warning" sx={{ gridColumn: '1 / -1' }}>{onlineNotice}</Alert> : null}
         </div>
       </footer>

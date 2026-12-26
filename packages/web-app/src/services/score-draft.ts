@@ -5,6 +5,8 @@ import { toSafeArrayBuffer } from '../utils/image';
 
 export interface ScoreDraft {
   version: 1;
+  // A completed batch reading is recoverable in this same file before it is ready to submit.
+  batchStatus?: 'reading_complete' | 'saved';
   verificationTier?: ScoreAttackVerificationTier;
   verificationReason?: string;
   revision: string;
@@ -34,7 +36,8 @@ function isDraft(value: unknown): value is ScoreDraft {
     && typeof d.evidenceSha256 === 'string' && Number.isSafeInteger(d.evidenceUpdateSeq)
     && typeof d.imageSha256 === 'string' && ['image/webp', 'image/jpeg'].includes(d.mimeType)
     && [null, 'approved', 'needs_review', 'rejected'].includes(d.submissionStatus)
-    && !!p && typeof p.djName === 'string' && Array.from(p.djName.trim()).length >= 1 && Array.from(p.djName.trim()).length <= 12
+    && !!p && typeof p.djName === 'string' && (d.batchStatus === 'reading_complete' ? p.djName === '' && d.submissionStatus === null
+      : (d.batchStatus === undefined || d.batchStatus === 'saved') && Array.from(p.djName.trim()).length >= 1 && Array.from(p.djName.trim()).length <= 12)
     && typeof p.isManualEdited === 'boolean'
     && ['verified', 'mismatch', 'failed', 'rate_limited', 'manual'].includes(p.ocrStatus)
     && [undefined, null, 'AC', 'INF'].includes(p.playEnv)
@@ -76,7 +79,7 @@ function unpack(bytes: Uint8Array): SavedScoreDraft {
 export class ScoreDraftStore {
   constructor(private readonly appDb: DraftDatabase, private readonly opfs: DraftStorage) {}
 
-  async load(tournamentUuid: string, chartId: number, remoteTournamentId: string): Promise<SavedScoreDraft | null> {
+  async load(tournamentUuid: string, chartId: number, remoteTournamentId: string, includeStaged = false): Promise<SavedScoreDraft | null> {
     const evidencePath = await this.appDb.getEvidenceRelativePath(tournamentUuid, chartId);
     const path = `${evidencePath}.submission`;
     if (!await this.opfs.fileExists(path)) return null;
@@ -99,7 +102,7 @@ export class ScoreDraftStore {
       await this.opfs.deleteFile(path);
       return null;
     }
-    return saved;
+    return saved.draft.batchStatus === 'reading_complete' && !includeStaged ? null : saved;
   }
 
   async save(tournamentUuid: string, chartId: number, saved: SavedScoreDraft): Promise<void> {
@@ -112,7 +115,7 @@ export class ScoreDraftStore {
     await this.opfs.writeFileAtomic(`${evidencePath}.submission`, pack(saved.draft, saved.bytes), {
       validate: async (bytes) => { unpack(bytes); },
     });
-    const readBack = await this.load(tournamentUuid, chartId, saved.draft.remoteTournamentId);
+    const readBack = await this.load(tournamentUuid, chartId, saved.draft.remoteTournamentId, saved.draft.batchStatus === 'reading_complete');
     if (readBack?.draft.revision !== saved.draft.revision
       || readBack.draft.submissionStatus !== saved.draft.submissionStatus) throw new Error('Draft write was not confirmed');
   }
