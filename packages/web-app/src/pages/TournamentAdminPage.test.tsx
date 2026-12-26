@@ -120,4 +120,26 @@ describe('organizer review', () => {
     await userEvent.click(screen.getByRole('button', { name: '却下' }));
     expect(client.reviewSubmission.mock.calls[0]?.[3].status).toBe('rejected');
   });
+  it('hides loading state and allows retry when initial admin load fails', async () => {
+    client.listAdminSubmissions.mockRejectedValueOnce(new Error('network error'));
+    mount();
+    expect((await screen.findByRole('alert')).textContent).toBe('読み込めませんでした。通信を確認してください。');
+    expect(screen.queryByRole('status')).toBeNull();
+
+    let finishRetry!: () => void;
+    client.getTournament.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRetry = () => resolve({ tournament });
+      }),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
+    expect(screen.getByRole('status').textContent).toBe('読み込み中…');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: '再読み込み' })).toBeNull();
+
+    finishRetry();
+    expect(await screen.findByRole('button', { name: '画像と一致・このまま承認' })).toBeTruthy();
+    expect(client.listAdminSubmissions).toHaveBeenCalledTimes(2);
+  });
 });

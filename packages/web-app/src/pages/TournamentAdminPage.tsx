@@ -358,9 +358,19 @@ export function TournamentAdminPage({
         </Stack>
       ) : (
         <>
-          {error && <Alert severity={error === 'copied' ? 'success' : 'error'}>{t(`sa_ui.${error}`)}</Alert>}
+          {error && (
+            <Alert severity={error === 'copied' ? 'success' : 'error'}>
+              {t(error === 'load_error' ? 'sa_ui.admin_load_error' : `sa_ui.${error}`)}
+            </Alert>
+          )}
           {!data || !tournament ? (
-            <Typography role="status">{t('sa_ui.loading')}</Typography>
+            error === 'load_error' ? (
+              <Button variant="outlined" onClick={() => setAttempt((n) => n + 1)} sx={{ alignSelf: 'flex-start' }}>
+                {t('common.reload')}
+              </Button>
+            ) : (
+              <Typography role="status">{t('sa_ui.loading')}</Typography>
+            )
           ) : (
             <>
               <Typography variant="h6">{tournament.title}</Typography>
