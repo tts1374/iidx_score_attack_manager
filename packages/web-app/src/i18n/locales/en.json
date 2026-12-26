@@ -1391,6 +1391,7 @@
     "admin_token": "Admin token",
     "open": "Open",
     "storage_error": "Could not save on this device. Check your browser storage settings.",
+    "admin_load_error": "Could not load. Check your connection.",
     "load_error": "Could not load. Check your connection and reopen this page.",
     "save_error": "Could not save changes. Check your connection and try again.",
     "image_expired": "This image is no longer available because its storage period has ended.",
