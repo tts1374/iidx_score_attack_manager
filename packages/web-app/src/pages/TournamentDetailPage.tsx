@@ -871,20 +871,19 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
     return () => { cancelled = true; };
   }, [draftStore, online, props.detail, t]);
 
-  // A partial batch save leaves other result images on this device for later registration.
-  const hasBatchSave = Object.values(scoreDrafts).some(saved => saved.draft.batchStatus === 'saved');
-  const onlineSavedCharts = hasBatchSave ? localSavedCharts.filter(chart => scoreDrafts[chart.chartId]) : localSavedCharts;
-  const deferredCount = localSavedCharts.length - onlineSavedCharts.length;
+  const onlineSavedCharts = localSavedCharts.filter(chart => scoreDrafts[chart.chartId]);
+  const deferredCount = draftsLoading ? 0 : localSavedCount - onlineSavedCharts.length;
   const onlinePendingCharts = onlineSavedCharts.filter(chart => !scoreDrafts[chart.chartId]?.draft.submissionStatus);
   const onlineLabel = onlineBusy ? t('score_attack.submission.submitting')
-    : onlinePendingCharts.length > 0 ? t('score_attack.batch.submit_pending', { count: onlinePendingCharts.length })
-    : t('score_attack.batch.resubmit');
+    : onlinePendingCharts.length ? t('score_attack.batch.submit_pending', { count: onlinePendingCharts.length })
+    : onlineSavedCharts.length ? t('score_attack.batch.resubmit') : t('score_attack.submission.submit');
   const onlineTargets = onlinePendingCharts.length ? onlinePendingCharts : onlineSavedCharts;
   const autoCount = onlineTargets.filter(chart => scoreDrafts[chart.chartId]?.draft.verificationTier === 'auto_approved').length;
   const onlineSummary = t('score_attack.tiers.send_summary', { count: onlineTargets.length, auto: autoCount, review: onlineTargets.length - autoCount });
 
   const submitOnline = async () => {
-    if (!online || onlineLock.current || draftsLoading) return;
+    const firstLocalChart = localSavedCharts[0];
+    if (!online || onlineLock.current || draftsLoading || !firstLocalChart) return;
     onlineLock.current = true;
     setOnlineBusy(true);
     setOnlineNotice(null);
@@ -897,6 +896,10 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
     try {
       if (!scoreAttackClient.isAvailable()) {
         setOnlineNotice(t('score_attack.error.unavailable'));
+        return;
+      }
+      if (!onlineSavedCharts.length) {
+        setOnlineNotice(t('score_attack.batch.draft_required', { title: firstLocalChart.title }));
         return;
       }
       const fresh: Record<number, SavedScoreDraft> = {};
@@ -1936,7 +1939,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Elem
               <button type="button" className="detailSubmitPrimaryButton" disabled={!canOpenSubmitDialog || submitBusy || onlineBusy}
                 onClick={() => void sharePendingEvidence()}>{t('score_attack.share.with_image')}</button>
               <button type="button" className="detailSubmitPrimaryButton emphasis" data-testid="tournament-detail-online-submit"
-                disabled={!onlineSavedCharts.length || onlineBusy || submitBusy || draftsLoading} onClick={() => void submitOnline()}>{onlineLabel}</button>
+                disabled={!localSavedCount || onlineBusy || submitBusy || draftsLoading} onClick={() => void submitOnline()}>{onlineLabel}</button>
             </>
           ) : (
             <>

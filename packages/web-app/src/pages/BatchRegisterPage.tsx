@@ -88,9 +88,9 @@ function BatchCard({ slot, batch, playEnv, settings, onSettings, saving }: {
     event.currentTarget.value = '';
     if (file) void batch.pick(chartId, file);
   };
-  const replace = () => {
+  const replace = (source: ImagePicker = 'file') => {
     if (jpeg || (chart.updateSeq > 0 && !chart.fileDeleted)) setConfirmReplace(true);
-    else choose('file');
+    else choose(source);
   };
   const optionLabel = (option: ScoreAttackPlayOption) => option === '正規' ? t('score_attack.player.option_regular')
     : option === 'UNKNOWN' ? t('score_attack.player.option_unknown') : option;
@@ -112,10 +112,12 @@ function BatchCard({ slot, batch, playEnv, settings, onSettings, saving }: {
 
       {status === 'empty' || status === 'unavailable' ? (
         <div className="batchImagePick">
-          <Button className="batchCamera" variant="contained" startIcon={<PhotoCameraOutlinedIcon />} disabled={disabled} onClick={() => choose('camera')}>
+          <Button className="batchCamera" variant="contained" startIcon={<PhotoCameraOutlinedIcon />} disabled={disabled}
+            onClick={() => status === 'unavailable' ? replace('camera') : choose('camera')}>
             {t('batch_register.camera')}
           </Button>
-          <Button variant="contained" startIcon={<ImageOutlinedIcon />} disabled={disabled} onClick={status === 'unavailable' ? replace : () => choose('file')}>
+          <Button variant="contained" startIcon={<ImageOutlinedIcon />} disabled={disabled}
+            onClick={() => status === 'unavailable' ? replace() : choose('file')}>
             {t('batch_register.pick')}
           </Button>
         </div>
@@ -154,12 +156,12 @@ function BatchCard({ slot, batch, playEnv, settings, onSettings, saving }: {
         <div className="batchCardActions">
           {status === 'paused' && <Button size="small" variant="outlined" disabled={disabled} onClick={() => batch.resume([chartId])}>{t('batch_register.resume')}</Button>}
           {status === 'complete' && <Button size="small" variant="outlined" disabled={disabled}
-            onClick={tier === 'needs_review_manual_input' ? replace : () => batch.resume([chartId])}>
+            onClick={() => tier === 'needs_review_manual_input' ? replace() : batch.resume([chartId])}>
             {t(tier === 'needs_review_manual_input' ? 'batch_register.retake' : 'batch_register.read_again')}
           </Button>}
           {status === 'waiting' && <Button size="small" variant="outlined" disabled={disabled} onClick={() => batch.retryNow(chartId)}>{t('batch_register.retry_now')}</Button>}
           {(status === 'paused' || status === 'complete' || status === 'queued' || status === 'waiting') && (
-            <Button size="small" variant="outlined" disabled={disabled} onClick={replace}>{t('batch_register.replace')}</Button>
+            <Button size="small" variant="outlined" disabled={disabled} onClick={() => replace()}>{t('batch_register.replace')}</Button>
           )}
           {(status === 'reading' || status === 'queued') && (
             <Button size="small" disabled={disabled} onClick={() => batch.cancel(chartId)}>{t('batch_register.cancel_reading')}</Button>

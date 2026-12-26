@@ -1113,7 +1113,7 @@ describe('TournamentDetailPage', () => {
       openOnline();
       const footer = document.querySelector('.detailSubmitBarInner') as HTMLElement;
       expect(within(footer).getByRole('button', { name: '画像付きで共有' })).toBeTruthy();
-      const submit = within(footer).getByRole('button', { name: '提出する（未提出 2曲）' }) as HTMLButtonElement;
+      const submit = await within(footer).findByRole('button', { name: '提出する（未提出 2曲）' }) as HTMLButtonElement;
       await waitFor(() => expect(submit.disabled).toBe(false));
       expect(screen.getByTestId('tournament-detail-share-button').textContent).toBe('大会情報を共有（QR）');
       expect(document.querySelectorAll('.detailSubmitPrimaryButton')).toHaveLength(2);
@@ -1225,7 +1225,7 @@ describe('TournamentDetailPage', () => {
 
     it('reports missing drafts before submitting and preserves unsubmitted state when closed', async () => {
       files.delete(`${path(101)}.submission`);
-      openOnline();
+      openOnline([onlineCharts[0]!]);
       const submit = screen.getByTestId('tournament-detail-online-submit') as HTMLButtonElement;
       await waitFor(() => expect(submit.disabled).toBe(false));
       await userEvent.click(submit);
@@ -1258,6 +1258,28 @@ describe('TournamentDetailPage', () => {
         expect.objectContaining({ payload: expect.objectContaining({ songId: 'remote-101' }) }));
       expect(await savedFor(102)).toBeNull();
       expect((await store.load(detail.tournamentUuid, 102, 'remote-1', true))?.draft.batchStatus).toBe('reading_complete');
+    });
+
+    it.each(['missing', 'staged'] as const)('submits a single-song draft and defers the chart with a %s draft', async state => {
+      const saved = (await savedFor(101))!;
+      expect(saved.draft.batchStatus).toBeUndefined();
+      if (state === 'missing') files.delete(`${path(102)}.submission`);
+      else {
+        const staged = (await savedFor(102))!;
+        await store.save(detail.tournamentUuid, 102, { ...staged, draft: { ...staged.draft,
+          batchStatus: 'reading_complete', payload: { ...staged.draft.payload, djName: '' },
+        } });
+      }
+      openOnline();
+      const submit = await screen.findByRole('button', { name: '提出する（未提出 1曲）' });
+      expect(screen.getByText('下書き未保存の 1 曲は提出されません。')).toBeTruthy();
+      await userEvent.click(submit);
+      await screen.findByTestId('tournament-detail-online-complete');
+      expect(serviceMocks.scoreAttackClient.submitScore).toHaveBeenCalledOnce();
+      expect(serviceMocks.scoreAttackClient.submitScore).toHaveBeenCalledWith('remote-1', 'browser-1',
+        expect.objectContaining({ payload: expect.objectContaining({ songId: 'remote-101' }) }));
+      expect((await savedFor(101))?.draft.submissionStatus).toBe('approved');
+      expect(await savedFor(102)).toBeNull();
     });
 
     it.each(['share', 'fallback'] as const)('shares score text and results URL through %s without changing online pending state', async mode => {
