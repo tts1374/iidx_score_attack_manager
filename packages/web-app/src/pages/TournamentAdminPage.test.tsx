@@ -120,26 +120,53 @@ describe('organizer review', () => {
     await userEvent.click(screen.getByRole('button', { name: '却下' }));
     expect(client.reviewSubmission.mock.calls[0]?.[3].status).toBe('rejected');
   });
-  it('shows copy_error safely when navigator.clipboard is unavailable and copies when available', async () => {
-    const originalDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-    try {
-      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
-      mount();
-      await screen.findByRole('button', { name: '結果ページURLをコピー' });
-      await userEvent.click(screen.getByRole('button', { name: '結果ページURLをコピー' }));
-      expect(await screen.findByText('コピーできませんでした。ブラウザーの共有機能をお試しください。')).toBeTruthy();
+  it('hides loading state and allows retry when initial admin load fails', async () => {
+    client.listAdminSubmissions.mockRejectedValueOnce(new Error('network error'));
+    mount();
+    expect((await screen.findByRole('alert')).textContent).toBe('読み込めませんでした。通信を確認してください。');
+    expect(screen.queryByRole('status')).toBeNull();
 
-      const writeText = vi.fn().mockResolvedValue(undefined);
-      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-      await userEvent.click(screen.getByRole('button', { name: '結果ページURLをコピー' }));
-      expect(writeText).toHaveBeenCalledTimes(1);
-      expect(await screen.findByText('URLをコピーしました。')).toBeTruthy();
-    } finally {
-      if (originalDescriptor) {
-        Object.defineProperty(navigator, 'clipboard', originalDescriptor);
-      } else {
-        Reflect.deleteProperty(navigator, 'clipboard');
-      }
-    }
+    let finishRetry!: () => void;
+    client.getTournament.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRetry = () => resolve({ tournament });
+      }),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
+    expect(screen.getByRole('status').textContent).toBe('読み込み中…');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: '再読み込み' })).toBeNull();
+
+    finishRetry();
+    expect(await screen.findByRole('button', { name: '画像と一致・このまま承認' })).toBeTruthy();
+    expect(client.listAdminSubmissions).toHaveBeenCalledTimes(2);
   });
+  it.each(['missing clipboard', 'rejected write'])(
+    'shows copy_error for %s and copies when available',
+    async (failure) => {
+      const originalDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      const clipboard =
+        failure === 'missing clipboard' ? undefined : { writeText: vi.fn().mockRejectedValue(new Error('copy failed')) };
+      try {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+        mount();
+        const copy = await screen.findByRole('button', { name: '結果ページURLをコピー' });
+        await userEvent.click(copy);
+        expect(await screen.findByText('コピーできませんでした。ブラウザーの共有機能をお試しください。')).toBeTruthy();
+
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+        await userEvent.click(copy);
+        expect(writeText).toHaveBeenCalledTimes(1);
+        expect(await screen.findByText('URLをコピーしました。')).toBeTruthy();
+      } finally {
+        if (originalDescriptor) {
+          Object.defineProperty(navigator, 'clipboard', originalDescriptor);
+        } else {
+          Reflect.deleteProperty(navigator, 'clipboard');
+        }
+      }
+    },
+  );
 });
