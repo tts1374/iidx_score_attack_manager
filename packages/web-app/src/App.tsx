@@ -57,6 +57,7 @@ import { ImportTournamentPage } from './pages/ImportTournamentPage';
 import { PublicCatalogPage } from './pages/PublicCatalogPage';
 import { SettingsPage, type AppInfoCardData, type AppSwStatus } from './pages/SettingsPage';
 import { SubmitEvidencePage } from './pages/SubmitEvidencePage';
+import { BatchRegisterOnlineBadge, BatchRegisterPage, type BatchRegisterHandle } from './pages/BatchRegisterPage';
 import { TournamentDetailPage, type TournamentDetailReturnSignal } from './pages/TournamentDetailPage';
 import {
   buildCreateTournamentInput,
@@ -219,6 +220,7 @@ type RouteState =
   | { name: 'create' }
   | { name: 'detail'; tournamentUuid: string }
   | { name: 'submit'; tournamentUuid: string; chartId: number; progressSnapshot: DetailProgressSnapshot }
+  | { name: 'batch-register'; tournamentUuid: string }
   | { name: 'settings' }
   | { name: 'sa-admin'; tournamentId: string }
   | { name: 'sa-results'; tournamentId: string };
@@ -2597,6 +2599,25 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
   );
 
   const submitRoute = route.name === 'submit' ? route : null;
+  const batchRegisterRef = React.useRef<BatchRegisterHandle>(null);
+  const batchReturning = React.useRef(false);
+  const batchRoute = route.name === 'batch-register' ? route : null;
+  const returnFromBatch = async (count = 0) => {
+    if (!batchRoute || batchReturning.current) return;
+    batchReturning.current = true;
+    try {
+      if (!await batchRegisterRef.current?.leave()) return;
+      const nextDetail = await reloadDetail(batchRoute.tournamentUuid);
+      await refreshTournamentList();
+      if (count) pushToast(t('batch_register.saved', { count }));
+      if (nextDetail) popRoute();
+    } catch (error) {
+      batchRegisterRef.current?.reopen();
+      throw error;
+    } finally {
+      batchReturning.current = false;
+    }
+  };
   const submitChart =
     submitRoute && detail
       ? detail.charts.find((chart) => chart.chartId === submitRoute.chartId) ?? null
@@ -2618,6 +2639,8 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
         return t('common.page_title.detail');
       case 'submit':
         return t('common.page_title.submit');
+      case 'batch-register':
+        return t('batch_register.title');
       case 'settings':
         return t('settings.title');
       case 'sa-admin':
@@ -3033,13 +3056,18 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
               ) : (
                 <>
                   {canGoBack ? (
-                    <IconButton edge="start" color="inherit" aria-label="back" onClick={goBack} sx={{ mr: 1 }}>
+                    <IconButton edge="start" color="inherit" aria-label={batchRoute ? t('batch_register.back') : 'back'}
+                      onClick={batchRoute ? () => void returnFromBatch().catch(() => pushToast(t('batch_register.return_failed'))) : goBack} sx={{ mr: 1 }}>
                       <ArrowBackIcon />
                     </IconButton>
                   ) : null}
-                  <Typography variant="h6" component="h1" sx={{ fontWeight: 700, flexGrow: 1 }}>
-                    {pageTitle}
-                  </Typography>
+                  {batchRoute && detail ? (
+                    <Box sx={{ minWidth: 0, flexGrow: 1, mr: 1 }}>
+                      <Typography variant="h6" component="h1" sx={{ fontWeight: 700, lineHeight: 1.25 }}>{pageTitle}</Typography>
+                      <Typography variant="caption" component="div" noWrap>{detail.tournamentName}</Typography>
+                    </Box>
+                  ) : <Typography variant="h6" component="h1" sx={{ fontWeight: 700, flexGrow: 1 }}>{pageTitle}</Typography>}
+                  {batchRoute && <BatchRegisterOnlineBadge />}
                   {isDetailRoute ? (
                     <>
                       <IconButton edge="end" color="inherit" aria-label="detail-actions-menu" onClick={openDetailMenu}>
@@ -3288,6 +3316,7 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
           <TournamentDetailPage
             detail={detail}
             todayDate={todayDate}
+            onOpenBatchRegister={() => pushRoute({ name: 'batch-register', tournamentUuid: detail.tournamentUuid })}
             onOpenSubmit={(chartId) => {
               pushRoute({
                 name: 'submit',
@@ -3331,6 +3360,10 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
               }
             }}
           />
+        )}
+
+        {batchRoute && detail?.tournamentUuid === batchRoute.tournamentUuid && (
+          <BatchRegisterPage ref={batchRegisterRef} detail={detail} onSaved={returnFromBatch} />
         )}
 
         {route.name === 'settings' && (

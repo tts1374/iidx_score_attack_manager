@@ -126,6 +126,7 @@ function renderPage(
   options: {
     debugModeEnabled?: boolean;
     onOpenSubmit?: (chartId: number) => void;
+    onOpenBatchRegister?: () => void;
     onOpenSettings?: () => void;
     onUpdated?: () => Promise<void> | void;
     onReportDebugError?: (errorMessage: string | null) => void;
@@ -139,6 +140,7 @@ function renderPage(
       detail={buildDetail(overrides)}
       todayDate={todayDate}
       onOpenSubmit={options.onOpenSubmit ?? (() => undefined)}
+      {...(options.onOpenBatchRegister && { onOpenBatchRegister: options.onOpenBatchRegister })}
       onUpdated={options.onUpdated ?? (() => undefined)}
       onOpenSettings={options.onOpenSettings ?? (() => undefined)}
       debugModeEnabled={options.debugModeEnabled ?? false}
@@ -1046,6 +1048,22 @@ describe('TournamentDetailPage', () => {
     expect(copiedText).toContain('/import/confirm?p=');
     expect(copiedText).toContain('\n');
   });
+  it.each([
+    ['2026-02-01', 'remote-1', true], ['2026-02-12', 'remote-1', true],
+    ['2026-01-31', 'remote-1', false], ['2026-02-13', 'remote-1', false], ['2026-02-10', null, false],
+  ] as const)('gates batch registration on %s for tournament %s', async (date, remoteTournamentId, visible) => {
+    const open = vi.fn();
+    renderPage({ remoteTournamentId }, date, { onOpenBatchRegister: open });
+    const entry = screen.queryByRole('button', { name: 'まとめて登録' });
+    if (!visible) {
+      expect(entry).toBeNull();
+      return;
+    }
+    await userEvent.click(entry!);
+    expect(open).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: '画像を登録' })).toBeTruthy();
+  });
+
   describe('online footer submission and independent image sharing', () => {
     const onlineCharts = detail.charts.slice(1).map(chart => ({ ...chart, notes: 1000, remoteSongId: `remote-${chart.chartId}` }));
     let files: Map<string, Uint8Array>;
@@ -1221,6 +1239,25 @@ describe('TournamentDetailPage', () => {
       expect((await screen.findByRole('alert')).textContent).toContain('提出受付は終了');
       expect((await savedFor(102))!.draft.submissionStatus).toBeNull();
       expect(screen.queryByTestId('tournament-detail-online-complete')).toBeNull();
+    });
+
+    it('submits only finalized drafts after a partial batch save', async () => {
+      const saved = (await savedFor(101))!;
+      await store.save(detail.tournamentUuid, 101, { ...saved, draft: { ...saved.draft, batchStatus: 'saved' } });
+      const staged = (await savedFor(102))!;
+      await store.save(detail.tournamentUuid, 102, { ...staged, draft: { ...staged.draft,
+        batchStatus: 'reading_complete', payload: { ...staged.draft.payload, djName: '' },
+      } });
+      openOnline();
+      const submit = await screen.findByRole('button', { name: '提出する（未提出 1曲）' });
+      expect(screen.getByText('下書き未保存の 1 曲は提出されません。')).toBeTruthy();
+      await userEvent.click(submit);
+      await screen.findByTestId('tournament-detail-online-complete');
+      expect(serviceMocks.scoreAttackClient.submitScore).toHaveBeenCalledOnce();
+      expect(serviceMocks.scoreAttackClient.submitScore).toHaveBeenCalledWith('remote-1', 'browser-1',
+        expect.objectContaining({ payload: expect.objectContaining({ songId: 'remote-101' }) }));
+      expect(await savedFor(102)).toBeNull();
+      expect((await store.load(detail.tournamentUuid, 102, 'remote-1', true))?.draft.batchStatus).toBe('reading_complete');
     });
 
     it.each(['share', 'fallback'] as const)('shares score text and results URL through %s without changing online pending state', async mode => {
