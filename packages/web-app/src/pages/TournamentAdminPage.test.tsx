@@ -142,4 +142,31 @@ describe('organizer review', () => {
     expect(await screen.findByRole('button', { name: '画像と一致・このまま承認' })).toBeTruthy();
     expect(client.listAdminSubmissions).toHaveBeenCalledTimes(2);
   });
+  it.each(['missing clipboard', 'rejected write'])(
+    'shows copy_error for %s and copies when available',
+    async (failure) => {
+      const originalDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      const clipboard =
+        failure === 'missing clipboard' ? undefined : { writeText: vi.fn().mockRejectedValue(new Error('copy failed')) };
+      try {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+        mount();
+        const copy = await screen.findByRole('button', { name: '結果ページURLをコピー' });
+        await userEvent.click(copy);
+        expect(await screen.findByText('コピーできませんでした。ブラウザーの共有機能をお試しください。')).toBeTruthy();
+
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+        await userEvent.click(copy);
+        expect(writeText).toHaveBeenCalledTimes(1);
+        expect(await screen.findByText('URLをコピーしました。')).toBeTruthy();
+      } finally {
+        if (originalDescriptor) {
+          Object.defineProperty(navigator, 'clipboard', originalDescriptor);
+        } else {
+          Reflect.deleteProperty(navigator, 'clipboard');
+        }
+      }
+    },
+  );
 });
