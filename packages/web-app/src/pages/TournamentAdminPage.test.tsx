@@ -120,4 +120,13 @@ describe('organizer review', () => {
     await userEvent.click(screen.getByRole('button', { name: '却下' }));
     expect(client.reviewSubmission.mock.calls[0]?.[3].status).toBe('rejected');
   });
+  it('hides loading state and allows retry when initial admin load fails', async () => {
+    client.listAdminSubmissions.mockRejectedValueOnce(new Error('network error'));
+    mount();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
+    expect(await screen.findByRole('button', { name: '画像と一致・このまま承認' })).toBeTruthy();
+    expect(client.listAdminSubmissions).toHaveBeenCalledTimes(2);
+  });
 });
