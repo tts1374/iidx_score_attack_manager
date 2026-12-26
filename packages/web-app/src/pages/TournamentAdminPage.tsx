@@ -285,6 +285,14 @@ export function TournamentAdminPage({
       cancelled = true;
     };
   }, [token, tournamentId, scoreAttackClient, authError, attempt]);
+  async function copyResultsUrl(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(new URL(buildScoreAttackResultsPath(tournamentId), location.origin).href);
+      setError('copied');
+    } catch {
+      setError('copy_error');
+    }
+  }
   async function settings(key: 'isAcceptingSubmissions' | 'isResultPublic', value: boolean): Promise<void> {
     if (!tournament || !token || saving) return;
     const previous = tournament;
@@ -400,14 +408,7 @@ export function TournamentAdminPage({
                     }
                     label={t('sa_ui.public_results')}
                   />
-                  <Button
-                    onClick={() =>
-                      void navigator.clipboard
-                        .writeText(new URL(buildScoreAttackResultsPath(tournamentId), location.origin).href)
-                        .then(() => setError('copied'))
-                        .catch(() => setError('copy_error'))
-                    }
-                  >
+                  <Button onClick={() => void copyResultsUrl()}>
                     {t('sa_ui.copy_results')}
                   </Button>
                 </Stack>

@@ -120,4 +120,26 @@ describe('organizer review', () => {
     await userEvent.click(screen.getByRole('button', { name: '却下' }));
     expect(client.reviewSubmission.mock.calls[0]?.[3].status).toBe('rejected');
   });
+  it('shows copy_error safely when navigator.clipboard is unavailable and copies when available', async () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    try {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      mount();
+      await screen.findByRole('button', { name: '結果ページURLをコピー' });
+      await userEvent.click(screen.getByRole('button', { name: '結果ページURLをコピー' }));
+      expect(await screen.findByText('コピーできませんでした。ブラウザーの共有機能をお試しください。')).toBeTruthy();
+
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      await userEvent.click(screen.getByRole('button', { name: '結果ページURLをコピー' }));
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText('URLをコピーしました。')).toBeTruthy();
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(navigator, 'clipboard', originalDescriptor);
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
+    }
+  });
 });
