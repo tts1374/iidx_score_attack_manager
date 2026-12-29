@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { HomePage, isOnlineResultPeriod } from './HomePage';
@@ -109,6 +109,28 @@ describe('Home icon help', () => {
 });
 
 describe('Home progress updates', () => {
+  it('updates interpolated progress and remaining days when the display language changes', async () => {
+    try {
+      render(<TournamentSummaryCard variant="list" title="テスト大会" startDate="2026-02-01" endDate="2026-02-12"
+        todayDate="2026-02-10" prefersReducedMotion sharedCount={1} unsharedCount={1} unregisteredCount={2}
+        onOpenDetail={vi.fn()} />);
+      const card = screen.getByRole('button', { name: /テスト大会/ });
+
+      for (const [language, days, description] of [
+        ['ja', '残り2日', '画像登録 2/4。共有済 1、未共有 1、未登録 2。'],
+        ['en', '2 days left', 'Images registered 2/4. Shared 1, not shared 1, not registered 2.'],
+        ['ko', '2일 남음', '이미지 등록 2/4. 공유됨 1, 미공유 1, 미등록 2.'],
+      ] as const) {
+        await act(() => ensureI18n(language));
+        expect(screen.getByRole('button', { description })).toBe(card);
+        expect(screen.getByTestId('tournament-summary-relative-list').textContent).toBe(days);
+      }
+    } finally {
+      await act(() => ensureI18n('ja'));
+      cleanup();
+    }
+  });
+
   it('updates the same card after registration and sharing and keeps mouse/keyboard navigation', async () => {
     const onOpenDetail = vi.fn();
     const item = {
