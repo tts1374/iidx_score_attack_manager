@@ -20,7 +20,7 @@
     "@mui/material": "^7.3.11",
     "@mui/x-date-pickers": "^8.27.0",
     "date-fns": "^4.4.0",
-    "i18next": "^25.8.13",
+    "i18next": "^27.2.17",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
