@@ -33,7 +33,7 @@ function clearToken(payload: DraftPayload): DraftPayload {
   return copy;
 }
 
-export function ScoreDraftForm({ detail, chart, selection, busy, onSaved, onPickImage }: Props): JSX.Element {
+export function ScoreDraftForm({ detail, chart, selection, busy, onSaved, onPickImage }: Props): React.JSX.Element {
   const { t } = useTranslation();
   const { appDb, opfs, scoreAttackClient } = useAppServices();
   const store = React.useMemo(() => new ScoreDraftStore(appDb, opfs), [appDb, opfs]);

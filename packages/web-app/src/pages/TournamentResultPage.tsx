@@ -25,7 +25,7 @@ const pill = {
   lineHeight: 1.5,
 };
 
-function RankBadge({ rank }: { rank: number }): JSX.Element {
+function RankBadge({ rank }: { rank: number }): React.JSX.Element {
   const { t } = useTranslation();
   return (
     <Box
@@ -54,7 +54,7 @@ function OverallRow({
 }: {
   entry: RankingResponse['overallRanking'][number];
   data: RankingResponse;
-}): JSX.Element {
+}): React.JSX.Element {
   const { t } = useTranslation();
   const [expanded, setExpanded] = React.useState(entry.rank === 1);
   const id = React.useId();
@@ -155,7 +155,7 @@ export function TournamentResultPage({
 }: {
   tournamentId: string;
   onBack: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const { t } = useTranslation();
   const { scoreAttackClient } = useAppServices();
   const [data, setData] = React.useState<RankingResponse | null>(null);

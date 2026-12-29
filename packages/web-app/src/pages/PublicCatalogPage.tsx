@@ -87,7 +87,7 @@ function resolveActionErrorMessage(
 function CatalogMetaRow(props: {
   icon: React.ReactNode;
   text: string;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <Box
       sx={{
@@ -235,7 +235,7 @@ function mergeResolvedChartPreviewDetails(
   return changed ? mergedItems : previousItems;
 }
 
-function CatalogSkeletonCard(): JSX.Element {
+function CatalogSkeletonCard(): React.JSX.Element {
   return (
     <Paper
       data-testid="public-catalog-skeleton-card"
@@ -273,7 +273,7 @@ function EmptyCatalogState(props: {
   description?: string | undefined;
   action?: React.ReactNode | undefined;
   searchMode: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   const Icon = props.searchMode ? SearchOffIcon : TravelExploreIcon;
 
   return (
@@ -351,7 +351,7 @@ async function loadVisiblePublicTournaments(options: {
   };
 }
 
-export function PublicCatalogPage(props: PublicCatalogPageProps): JSX.Element {
+export function PublicCatalogPage(props: PublicCatalogPageProps): React.JSX.Element {
   const { t } = useTranslation();
   const clientAvailable = props.client.isAvailable();
   const [searchText, setSearchText] = React.useState('');

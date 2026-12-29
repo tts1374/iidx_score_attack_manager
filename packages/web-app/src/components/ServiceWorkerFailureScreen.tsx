@@ -7,7 +7,7 @@ export type ServiceWorkerFailureReason = 'unsupported' | 'register_error' | 'con
 export function ServiceWorkerFailureScreen({ reason, errorMessage }: {
   reason: ServiceWorkerFailureReason;
   errorMessage: string | null;
-}): JSX.Element {
+}): React.JSX.Element {
   const { t } = useTranslation();
   const [guideOpen, setGuideOpen] = React.useState(false);
   const guideId = React.useId();

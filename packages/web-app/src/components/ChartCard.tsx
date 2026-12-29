@@ -59,7 +59,7 @@ function resolveBadgeStatus(status: ChartCardStatus | undefined): Extract<ChartC
   return undefined;
 }
 
-export function ChartCard(props: ChartCardProps): JSX.Element {
+export function ChartCard(props: ChartCardProps): React.JSX.Element {
   const { t } = useTranslation();
   const variant: ChartCardVariant = props.variant ?? 'detail';
   const isMobileViewport = useMediaQuery('(max-width:599px)');

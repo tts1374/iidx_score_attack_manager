@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MutableRefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 export const SONG_MASTER_AUTO_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -7,7 +7,7 @@ export function useAutomaticSongMasterUpdate(
   active: boolean,
   idle: boolean,
   update: () => Promise<unknown>,
-  lastCheckedAt: MutableRefObject<number | null>,
+  lastCheckedAt: RefObject<number | null>,
 ): void {
   const wasActive = useRef(false);
   const pending = useRef(false);

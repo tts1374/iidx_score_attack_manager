@@ -11,7 +11,7 @@ interface ImportQrScannerDialogProps {
   onImportUrl: (url: string) => void;
 }
 
-export function ImportQrScannerDialog(props: ImportQrScannerDialogProps): JSX.Element {
+export function ImportQrScannerDialog(props: ImportQrScannerDialogProps): React.JSX.Element {
   const { t } = useTranslation();
   const [cameraState, setCameraState] = React.useState<'initializing' | 'ready' | 'failed'>('initializing');
   const [cameraError, setCameraError] = React.useState<string | null>(null);

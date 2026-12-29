@@ -231,7 +231,7 @@ function buildInitialHashtagFromName(name: string): string {
   return normalizedSpace.replace(AUTO_HASHTAG_SPACE_RE, '_');
 }
 
-export function CreateTournamentPage(props: CreateTournamentPageProps): JSX.Element {
+export function CreateTournamentPage(props: CreateTournamentPageProps): React.JSX.Element {
   const { t, i18n } = useTranslation();
   const { appDb } = useAppServices();
   const draft = props.draft;

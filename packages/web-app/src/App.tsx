@@ -1106,7 +1106,7 @@ async function resolveOpfsStatus(): Promise<AppInfoCardData['opfsStatus']> {
   }
 }
 
-export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
+export function App({ webLockAcquired = false }: AppProps = {}): React.JSX.Element {
   const { appDb, opfs, publicCatalogClient, scoreAttackClient, songMasterService } = useAppServices();
   const { t } = useTranslation();
   const theme = useTheme();
@@ -3749,6 +3749,6 @@ export function App({ webLockAcquired = false }: AppProps = {}): JSX.Element {
   );
 }
 
-export function AppFallbackUnsupported(props: UnsupportedScreenProps): JSX.Element {
+export function AppFallbackUnsupported(props: UnsupportedScreenProps): React.JSX.Element {
   return <UnsupportedScreen {...props} />;
 }

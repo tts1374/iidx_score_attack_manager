@@ -635,7 +635,7 @@ async function buildShareImage(detail: TournamentDetailItem, shareUrl: string, t
   return toPngBlob(canvas, t);
 }
 
-export function TournamentDetailPage(props: TournamentDetailPageProps): JSX.Element {
+export function TournamentDetailPage(props: TournamentDetailPageProps): React.JSX.Element {
   const { appDb, opfs, publicCatalogClient, scoreAttackClient } = useAppServices();
   const { t } = useTranslation();
   const theme = useTheme();

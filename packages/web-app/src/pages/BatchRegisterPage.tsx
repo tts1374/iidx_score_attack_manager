@@ -26,7 +26,7 @@ interface Props {
 const playEnvironments = ['AC', 'INF'] as const;
 type ImagePicker = 'camera' | 'file';
 
-export function BatchRegisterEntry({ onOpen }: { onOpen: () => void }): JSX.Element {
+export function BatchRegisterEntry({ onOpen }: { onOpen: () => void }): React.JSX.Element {
   const { t } = useTranslation();
   return (
     <section className="batchRegisterEntry" aria-labelledby="batch-register-entry-title">
@@ -43,7 +43,7 @@ function BatchCard({ slot, batch, playEnv, settings, onSettings, saving }: {
   settings: BatchChartSettings;
   onSettings: (settings: BatchChartSettings) => void;
   saving: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   const { t } = useTranslation();
   const id = React.useId();
   const [expanded, setExpanded] = React.useState(false);
@@ -344,7 +344,7 @@ export const BatchRegisterPage = React.forwardRef<BatchRegisterHandle, Props>(fu
   );
 });
 
-export function BatchRegisterOnlineBadge(): JSX.Element {
+export function BatchRegisterOnlineBadge(): React.JSX.Element {
   const { t } = useTranslation();
   return <Chip size="small" label={t('sa_ui.online')} className="batchOnlineBadge" />;
 }

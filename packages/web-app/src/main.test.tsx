@@ -98,7 +98,8 @@ describe('bootstrap display handoff (isolated services and browser APIs)', () =>
   );
 
   it('shows timeout only when the existing 20-second timer expires', async () => {
-    vi.useFakeTimers();
+    // Keep setImmediate real so React can flush asynchronous act() work.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     mocks.services.mockReturnValue(new Promise(() => {}));
     await boot();
     await act(async () => { await vi.advanceTimersByTimeAsync(19999); });
@@ -112,7 +113,7 @@ describe('bootstrap display handoff (isolated services and browser APIs)', () =>
     if (reason === 'unsupported') Reflect.deleteProperty(navigator, 'serviceWorker');
     if (reason === 'register_error') serviceWorker.register.mockRejectedValue(new Error('registration diagnostic'));
     if (reason === 'controller_timeout') {
-      vi.useFakeTimers();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       serviceWorker.controller = null;
       serviceWorker.ready = new Promise(() => {});
     }

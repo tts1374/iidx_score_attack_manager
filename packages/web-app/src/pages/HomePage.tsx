@@ -154,7 +154,7 @@ function mergeCardEntries(previous: HomeCardEntry[], nextItems: TournamentListIt
   return merged;
 }
 
-export function HomePage(props: HomePageProps): JSX.Element {
+export function HomePage(props: HomePageProps): React.JSX.Element {
   const { t } = useTranslation();
   const theme = useTheme();
   const prefersReducedMotion = props.prefersReducedMotion ?? false;

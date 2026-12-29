@@ -321,7 +321,7 @@ async function ensureServiceWorkerController(
   return { status: 'controller_ready' };
 }
 
-function LocalConsentScreen(props: LocalConsentScreenProps): JSX.Element {
+function LocalConsentScreen(props: LocalConsentScreenProps): React.JSX.Element {
   const { t } = useTranslation();
   const [understood, setUnderstood] = React.useState(false);
 
@@ -354,7 +354,7 @@ function LocalConsentScreen(props: LocalConsentScreenProps): JSX.Element {
   );
 }
 
-function SetupLoadingScreen(): JSX.Element {
+function SetupLoadingScreen(): React.JSX.Element {
   const { t } = useTranslation();
 
   return (
@@ -368,7 +368,7 @@ function SetupLoadingScreen(): JSX.Element {
   );
 }
 
-function InvalidImportLinkScreen(props: InvalidImportLinkScreenProps): JSX.Element {
+function InvalidImportLinkScreen(props: InvalidImportLinkScreenProps): React.JSX.Element {
   const { t } = useTranslation();
 
   return (
@@ -390,7 +390,7 @@ function InvalidImportLinkScreen(props: InvalidImportLinkScreenProps): JSX.Eleme
   );
 }
 
-function ImportDelegationScreen(props: ImportDelegationScreenProps): JSX.Element {
+function ImportDelegationScreen(props: ImportDelegationScreenProps): React.JSX.Element {
   const { t } = useTranslation();
   const senderTabIdRef = React.useRef<string>(crypto.randomUUID());
   const [state, setState] = React.useState<ImportDelegationState>('sending');
