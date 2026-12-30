@@ -3402,22 +3402,22 @@ export function App({ webLockAcquired = false }: AppProps = {}): React.JSX.Eleme
           anchor="bottom"
           open={isHomeRoute && homeFilterSheetOpen}
           onClose={closeHomeFilterSheet}
-          ModalProps={{
-            keepMounted: true,
-            BackdropProps: {
+          ModalProps={{ keepMounted: true }}
+          slotProps={{
+            backdrop: {
               sx: { backgroundColor: 'var(--home-filter-backdrop)' },
             },
-          }}
-          PaperProps={{
-            sx: {
-              width: '100%',
-              maxWidth: 980,
-              margin: '0 auto',
-              borderTopLeftRadius: 16,
-              borderTopRightRadius: 16,
-              maxHeight: '70dvh',
-              backgroundColor: 'var(--home-filter-sheet-bg)',
-              color: 'var(--home-filter-sheet-text)',
+            paper: {
+              sx: {
+                width: '100%',
+                maxWidth: 980,
+                margin: '0 auto',
+                borderTopLeftRadius: 16,
+                borderTopRightRadius: 16,
+                maxHeight: '70dvh',
+                backgroundColor: 'var(--home-filter-sheet-bg)',
+                color: 'var(--home-filter-sheet-text)',
+              },
             },
           }}
         >
@@ -3591,8 +3591,10 @@ export function App({ webLockAcquired = false }: AppProps = {}): React.JSX.Eleme
               >
                 <SpeedDialAction
                   icon={<PostAddIcon />}
-                  tooltipTitle={t('common.tournament.create')}
-                  FabProps={{ disabled: !songMasterReady || busy }}
+                  slotProps={{
+                    tooltip: { title: t('common.tournament.create') },
+                    fab: { disabled: !songMasterReady || busy },
+                  }}
                   onClick={() => {
                     closeCreateFabTooltip();
                     setSpeedDialOpen(false);
@@ -3601,8 +3603,10 @@ export function App({ webLockAcquired = false }: AppProps = {}): React.JSX.Eleme
                 />
                 <SpeedDialAction
                   icon={<FileDownloadIcon />}
-                  tooltipTitle={t('common.page_title.import')}
-                  FabProps={{ disabled: !songMasterReady || busy }}
+                  slotProps={{
+                    tooltip: { title: t('common.page_title.import') },
+                    fab: { disabled: !songMasterReady || busy },
+                  }}
                   onClick={() => {
                     closeCreateFabTooltip();
                     setSpeedDialOpen(false);
@@ -3611,8 +3615,10 @@ export function App({ webLockAcquired = false }: AppProps = {}): React.JSX.Eleme
                 />
                 <SpeedDialAction
                   icon={<TravelExploreIcon />}
-                  tooltipTitle={t('public_catalog.action.explore')}
-                  FabProps={{ disabled: busy }}
+                  slotProps={{
+                    tooltip: { title: t('public_catalog.action.explore') },
+                    fab: { disabled: busy },
+                  }}
                   onClick={() => {
                     closeCreateFabTooltip();
                     setSpeedDialOpen(false);

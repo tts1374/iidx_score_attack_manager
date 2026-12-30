@@ -138,6 +138,25 @@ describe('CreateTournamentPage guidance', () => {
     expect((next('charts') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('validates and recovers when editing a date section by keyboard', async () => {
+    const user = userEvent.setup();
+    const view = renderCreate();
+    const start = screen.getByRole('group', { name: i18n.t('create_tournament.field.period.start_placeholder') });
+    expect(screen.getByRole('group', { name: i18n.t('create_tournament.field.period.end_placeholder') })).toBeTruthy();
+    const month = within(start).getByRole('spinbutton', { name: '月' });
+
+    await user.click(month);
+    await user.keyboard('{ArrowUp}');
+    expect(view.getDraft().startDate).toBe('2026-12-09');
+    expect(screen.getByRole('status').textContent).toBe(i18n.t('create_tournament.validation.end_date_after_start'));
+    expect((next('charts') as HTMLButtonElement).disabled).toBe(true);
+
+    await user.keyboard('{ArrowDown}');
+    expect(view.getDraft().startDate).toBe('2026-11-09');
+    expect(screen.getByRole('status').textContent).toBe(i18n.t('create_tournament.status.completed'));
+    expect((next('charts') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('gives one song-first instruction for four rows and keeps row numbers, limits, and error navigation', async () => {
     const user = userEvent.setup();
     const draft = makeDraft();

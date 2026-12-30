@@ -23,9 +23,9 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined';
 import { useTranslation } from 'react-i18next';
@@ -808,9 +808,9 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
           sx={{ ...cardSx, position: 'sticky', top: 8, zIndex: 2, borderColor: hStyle.border, backgroundColor: hStyle.bg }}
         >
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, flexWrap: 'wrap' }}>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               {hStyle.icon}
-              <Typography variant="h6" component="h2" fontWeight={700}>
+              <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
                 {t('settings.health.summary')}
               </Typography>
               <Chip size="small" color={hStyle.color} label={t(healthLabelKey(health.level))} />
@@ -836,7 +836,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
       ) : null}
 
       <Card variant="outlined" sx={cardSx} data-testid="settings-player-card">
-        <Typography variant="h6" component="h2" fontWeight={700}>{t('score_attack.player.title')}</Typography>
+        <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>{t('score_attack.player.title')}</Typography>
         <TextField size="small" label={t('score_attack.player.dj_name')} value={profile.djName}
           disabled={!profileLoaded || profileSaving}
           error={djNameTooLong} helperText={djNameTooLong ? t('score_attack.player.dj_name_limit') : undefined}
@@ -860,7 +860,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
         </Alert> : null}
         <Box>
           <Accordion disableGutters elevation={0} sx={accordionSx}>
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="body2" fontWeight={700}>{t('common.detail')}</Typography></AccordionSummary>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="body2" sx={{ fontWeight: 700 }}>{t('common.detail')}</Typography></AccordionSummary>
             <AccordionDetails>
               <Stack spacing={1}>
                 <Typography variant="body2">{t('score_attack.player.browser_id')}</Typography>
@@ -879,7 +879,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
       </Card>
 
       <Card variant="outlined" sx={cardSx}>
-        <Typography variant="h6" component="h2" fontWeight={700}>
+        <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
           {t('settings.language.title')}
         </Typography>
         <TextField
@@ -898,7 +898,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
 
       <Card variant="outlined" sx={cardSx}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
-          <Typography variant="h6" component="h2" fontWeight={700}>
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
             {t('settings.song_data.title')}
           </Typography>
           <Chip
@@ -931,7 +931,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
         </Button>
         <Accordion disableGutters elevation={0} sx={accordionSx}>
           <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-            <Typography variant="body2" fontWeight={700}>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>
               {t('common.detail')}
             </Typography>
           </AccordionSummary>
@@ -966,7 +966,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
         {props.debugModeEnabled ? (
           <Accordion disableGutters elevation={0} sx={accordionSx}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <Typography variant="body2" fontWeight={700}>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 {t('settings.song_data.technical.title')}
               </Typography>
             </AccordionSummary>
@@ -981,7 +981,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
                 {row(t('settings.song_data.detail.download_source'), t('settings.song_data.detail.download_source_value'))}
                 {row(t('settings.song_data.technical.service_message'), lastSongAction?.message ?? noneText, true)}
               </List>
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} onClick={() => void copyLogs()}>
                   {t('settings.song_data.technical.action.copy_logs')}
                 </Button>
@@ -992,7 +992,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
                 ) : null}
               </Stack>
               {latestError ? (
-                <Typography variant="caption" color="error.main">
+                <Typography variant="caption" sx={{ color: 'error.main' }}>
                   {t('settings.song_data.technical.latest_error', { message: latestError })}
                 </Typography>
               ) : null}
@@ -1002,8 +1002,8 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
       </Card>
 
       <Card variant="outlined" sx={cardSx}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
-          <Typography variant="h6" component="h2" fontWeight={700}>
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
             {t('settings.storage.title')}
           </Typography>
           <ContextHelp title={t('settings.storage.help.title')} disabled={cleanupLoading || cleanupRunning || savingAutoDelete}>
@@ -1044,7 +1044,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
           type="number"
           size="small"
           label={t('settings.storage.auto_delete.days_label')}
-          inputProps={{ min: AUTO_DELETE_DAYS_MIN, max: AUTO_DELETE_DAYS_MAX }}
+          slotProps={{ htmlInput: { min: AUTO_DELETE_DAYS_MIN, max: AUTO_DELETE_DAYS_MAX } }}
           value={days}
           disabled={!enabled || savingAutoDelete}
           onChange={(e) => {
@@ -1064,7 +1064,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
         ) : null}
         <Accordion disableGutters elevation={0} sx={accordionSx}>
           <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-            <Typography variant="body2" fontWeight={700}>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>
               {t('common.detail')}
             </Typography>
           </AccordionSummary>
@@ -1094,7 +1094,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
       </Card>
 
       <Card variant="outlined" sx={cardSx}>
-        <Typography variant="h6" component="h2" fontWeight={700}>
+        <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
           {t('settings.app.title')}
         </Typography>
         <List dense disablePadding>
@@ -1111,7 +1111,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
         {props.debugModeEnabled ? (
           <Accordion disableGutters elevation={0} sx={accordionSx}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <Typography variant="body2" fontWeight={700}>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 {t('settings.app.technical.title')}
               </Typography>
             </AccordionSummary>
@@ -1144,12 +1144,12 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
 
       {props.debugModeEnabled ? (
         <Card variant="outlined" sx={cardSx} data-testid="settings-technical-card">
-          <Typography variant="h6" component="h2" fontWeight={700}>
+          <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
             {t('settings.technical.title')}
           </Typography>
           <Accordion disableGutters elevation={0} sx={accordionSx}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <Typography variant="body2" fontWeight={700}>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 {t('settings.technical.common_info')}
               </Typography>
             </AccordionSummary>
@@ -1184,7 +1184,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
                 {row(t('settings.technical.db_file_size'), fmtBytes(props.appInfo.appDbSizeBytes, unknownText))}
                 {row(t('settings.technical.db_user_version'), props.appInfo.appDbUserVersion === null ? noneText : String(props.appInfo.appDbUserVersion))}
               </List>
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <Typography variant="subtitle2">{t('settings.technical.latest_error_logs')}</Typography>
                 <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} onClick={() => void copyLogs()}>
                   {t('common.copy')}
@@ -1215,7 +1215,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
           backgroundColor: 'var(--danger-bg)',
         }}
       >
-        <Typography variant="h6" component="h2" fontWeight={700} color="error.main">
+        <Typography variant="h6" component="h2" sx={{ fontWeight: 700, color: 'error.main' }}>
           {t('settings.danger.title')}
         </Typography>
         <Stack spacing={0.5}>
@@ -1239,7 +1239,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
           <Typography variant="body2">{t('settings.danger.items.tournament')}</Typography>
           <Typography variant="body2">{t('settings.danger.items.images')}</Typography>
           <Typography variant="body2">{t('settings.danger.items.song_data')}</Typography>
-          <Typography variant="body2" color="error.main">{t('settings.danger.not_restorable')}</Typography>
+          <Typography variant="body2" sx={{ color: 'error.main' }}>{t('settings.danger.not_restorable')}</Typography>
           <Typography variant="caption" sx={{ color: 'var(--text-subtle)' }}>
             {t('settings.danger.guide.next_hint')}
           </Typography>
@@ -1264,7 +1264,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
         <DialogTitle>{t('settings.danger.final.title')}</DialogTitle>
         <DialogContent sx={{ display: 'grid', gap: 1.25 }}>
           <DialogContentText>{t('settings.danger.final.description')}</DialogContentText>
-          <Typography variant="body2" color="error.main">{t('settings.danger.not_restorable')}</Typography>
+          <Typography variant="body2" sx={{ color: 'error.main' }}>{t('settings.danger.not_restorable')}</Typography>
           <TextField
             label={t('settings.danger.confirm_label')}
             size="small"
@@ -1273,7 +1273,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
             disabled={resetRunning}
             placeholder={t('settings.danger.confirm_placeholder')}
             helperText={t('settings.danger.confirm_helper', { token: resetConfirmToken })}
-            inputProps={{ 'data-testid': 'settings-reset-confirm-input' }}
+            slotProps={{ htmlInput: { 'data-testid': 'settings-reset-confirm-input' } }}
           />
           {resetError ? (
             <Alert severity="error">{resetError}</Alert>
@@ -1321,7 +1321,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
             );
           })}
           {refetchError ? (
-            <Typography variant="caption" color="error.main">
+            <Typography variant="caption" sx={{ color: 'error.main' }}>
               {refetchError}
             </Typography>
           ) : null}
@@ -1339,7 +1339,7 @@ export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
           ) : cleanupEstimate ? (
             <>
               <Stack spacing={0.5}>
-                <Typography variant="h6" component="p" fontWeight={700}>
+                <Typography variant="h6" component="p" sx={{ fontWeight: 700 }}>
                   {t('settings.storage.cleanup_dialog.target_image_count', {
                     value: cleanupEstimate.targetImageCount,
                   })}

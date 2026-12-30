@@ -1,7 +1,7 @@
 import React from 'react';
 import { Alert, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, TextField } from '@mui/material';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined';
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';

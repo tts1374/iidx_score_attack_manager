@@ -171,15 +171,15 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved, onPick
   return (
     <section className="detailCard" data-testid="score-draft-form">
       <Stack spacing={1.5} sx={{ minWidth: 0 }}>
-        <Typography variant="subtitle1" fontWeight={700}>{t('score_attack.draft.title')}</Typography>
+        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('score_attack.draft.title')}</Typography>
         {reading || loading ? (
-          <Stack direction="row" spacing={1} alignItems="center" role="status">
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }} role="status">
             <CircularProgress size={18} /><Typography variant="body2">{t(`score_attack.reading.${reading ? 'reading' : 'preparing'}`)}</Typography>
           </Stack>
         ) : image ? (
           <>
             <Alert severity={tier === 'auto_approved' ? 'success' : tier === 'needs_review_with_defaults' ? 'warning' : 'error'}>
-              <Typography fontWeight={700}>{t(`score_attack.tiers.${tier}.title`)}</Typography>
+              <Typography sx={{ fontWeight: 700 }}>{t(`score_attack.tiers.${tier}.title`)}</Typography>
               <Typography variant="body2">{t(`score_attack.tiers.${tier}.notice`)}</Typography>
               {tier === 'needs_review_manual_input' ? <Chip size="small" label={t(`score_attack.tiers.reason.${reason}`)} /> : null}
             </Alert>
@@ -216,7 +216,7 @@ export function ScoreDraftForm({ detail, chart, selection, busy, onSaved, onPick
           <MenuItem onClick={() => { setRetryAnchor(null); if (image) void readImage(image); }}>{t('score_attack.reading.retry')}</MenuItem>
           <MenuItem onClick={() => { setRetryAnchor(null); onPickImage(); }}>{t('score_attack.tiers.change_image')}</MenuItem>
         </Menu>
-        <Typography variant="body2" color="text.secondary">{t('score_attack.draft.local_notice')}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('score_attack.draft.local_notice')}</Typography>
         {error ? <Alert severity="error">{error}</Alert> : null}
         <Button variant={tier === 'needs_review_manual_input' ? 'outlined' : 'contained'} disabled={disabled || !image} onClick={() => void save()}>{t(`score_attack.tiers.${tier}.save`)}</Button>
       </Stack>

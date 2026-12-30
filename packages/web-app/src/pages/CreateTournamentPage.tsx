@@ -1,6 +1,6 @@
 import React from 'react';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import type { ChartSummary, SongSummary } from '@iidx/db';
 import { PAYLOAD_VERSION, buildTournamentDefHash, calculateMaxScore, calculateAaaThreshold, normalizeHashtag, normalizeSearchText } from '@iidx/shared';
@@ -559,10 +559,12 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): React.JS
                         format="yyyy/MM/dd"
                         slotProps={{
                           textField: {
-                            placeholder: t('create_tournament.field.period.start_placeholder'),
                             fullWidth: true,
                             size: 'small',
                             className: 'createPeriodDatePickerTextField',
+                            slotProps: {
+                              input: { 'aria-label': t('create_tournament.field.period.start_placeholder') },
+                            },
                           },
                         }}
                       />
@@ -584,10 +586,12 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): React.JS
                         format="yyyy/MM/dd"
                         slotProps={{
                           textField: {
-                            placeholder: t('create_tournament.field.period.end_placeholder'),
                             fullWidth: true,
                             size: 'small',
                             className: 'createPeriodDatePickerTextField',
+                            slotProps: {
+                              input: { 'aria-label': t('create_tournament.field.period.end_placeholder') },
+                            },
                           },
                         }}
                       />
@@ -615,11 +619,11 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): React.JS
             </div>
             {draft.onlineEnabled ? <>
               <TextField size="small" fullWidth label={t('score_attack.create.organizer_name')} value={draft.organizerName ?? ''}
-                inputProps={{ maxLength: 50 }} error={Boolean(validation.organizerNameError)}
+                slotProps={{ htmlInput: { maxLength: 50 } }} error={Boolean(validation.organizerNameError)}
                 helperText={validation.organizerNameError ? t(validation.organizerNameError) : undefined}
                 onChange={(event) => props.onDraftChange((current) => ({ ...current, organizerName: event.target.value }))} />
               <TextField size="small" fullWidth multiline minRows={2} label={t('score_attack.create.rule_summary')} value={draft.ruleSummary ?? ''}
-                inputProps={{ maxLength: 500 }} error={Boolean(validation.ruleSummaryError)}
+                slotProps={{ htmlInput: { maxLength: 500 } }} error={Boolean(validation.ruleSummaryError)}
                 helperText={validation.ruleSummaryError ? t(validation.ruleSummaryError) : undefined}
                 onChange={(event) => props.onDraftChange((current) => ({ ...current, ruleSummary: event.target.value }))} />
             </> : null}
@@ -744,20 +748,23 @@ export function CreateTournamentPage(props: CreateTournamentPageProps): React.JS
                       }}
                       renderInput={(params) => (
                         <TextField
-                          {...(params as any)}
+                          {...params}
                           placeholder={t('create_tournament.field.song.placeholder')}
-                          inputProps={{
-                            ...params.inputProps,
-                            'aria-label': t('create_tournament.chart.song_search_aria', { index: index + 1 }),
-                          }}
-                          InputProps={{
-                            ...params.InputProps,
-                            endAdornment: (
-                              <>
-                                {row.loading ? <CircularProgress color="inherit" size={16} /> : null}
-                                {params.InputProps.endAdornment}
-                              </>
-                            ),
+                          slotProps={{
+                            ...params.slotProps,
+                            htmlInput: {
+                              ...params.slotProps.htmlInput,
+                              'aria-label': t('create_tournament.chart.song_search_aria', { index: index + 1 }),
+                            },
+                            input: {
+                              ...params.slotProps.input,
+                              endAdornment: (
+                                <>
+                                  {row.loading ? <CircularProgress color="inherit" size={16} /> : null}
+                                  {params.slotProps.input.endAdornment}
+                                </>
+                              ),
+                            },
                           }}
                         />
                       )}
