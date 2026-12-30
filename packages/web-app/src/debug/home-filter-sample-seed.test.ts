@@ -1,5 +1,5 @@
 import type { AppDatabase, OpfsStorage } from '@iidx/db';
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 
 import { buildHomeFilterSampleDefinitions, seedHomeFilterSamples } from './home-filter-sample-seed';
 
@@ -24,13 +24,7 @@ interface MockStoredTournament {
   evidenceByChartId: Map<number, MockEvidenceState>;
 }
 
-function createMockSeedEnvironment(options: MockSeedEnvironmentOptions = {}): {
-  appDb: AppDatabase;
-  opfs: OpfsStorage;
-  getTournamentDetailMock: ReturnType<typeof vi.fn>;
-  markEvidenceSendCompletedMock: ReturnType<typeof vi.fn>;
-  writeFileAtomicMock: ReturnType<typeof vi.fn>;
-} {
+function createMockSeedEnvironment(options: MockSeedEnvironmentOptions = {}) {
   const clock = {
     todayJst: vi.fn(() => '2026-03-01'),
   };
@@ -254,7 +248,7 @@ describe('home-filter-sample-seed', () => {
 
     for (const entry of result.created) {
       const detail = await mock.getTournamentDetailMock(entry.tournamentUuid);
-      expect(detail).not.toBeNull();
+      assert.isNotNull(detail);
       for (const chart of detail.charts) {
         expect(chart.resolveIssue).toBeNull();
         const localSaved = chart.updateSeq > 0 && !chart.fileDeleted;

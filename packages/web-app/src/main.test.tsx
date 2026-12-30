@@ -60,7 +60,8 @@ async function heading(key: string) {
 }
 
 describe('bootstrap display handoff (isolated services and browser APIs)', () => {
-  it('starts normally, registering once and acquiring the existing named lock once', async () => {
+  // The first boot also loads the entry module and its dependencies in jsdom.
+  it('starts normally, registering once and acquiring the existing named lock once', { timeout: 15000 }, async () => {
     vi.stubEnv('DEV', false);
     await boot();
     await screen.findByRole('heading', { name: 'Application ready' });
