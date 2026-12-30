@@ -198,7 +198,7 @@ function ReviewCard({
             type="number"
             value={ex}
             onChange={(e) => setEx(e.target.value)}
-            inputProps={{ min: 0, step: 1 }}
+            slotProps={{ htmlInput: { min: 0, step: 1 } }}
           />
           <TextField
             fullWidth
@@ -207,7 +207,7 @@ function ReviewCard({
             type="number"
             value={miss}
             onChange={(e) => setMiss(e.target.value)}
-            inputProps={{ min: 0, step: 1 }}
+            slotProps={{ htmlInput: { min: 0, step: 1 } }}
           />
         </Stack>
         {!valid && ex !== '' && (
@@ -219,7 +219,7 @@ function ReviewCard({
           label={t('sa_ui.note')}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          inputProps={{ maxLength: 200 }}
+          slotProps={{ htmlInput: { maxLength: 200 } }}
           multiline
         />
         {error && <Alert severity="error">{t('sa_ui.save_error')}</Alert>}

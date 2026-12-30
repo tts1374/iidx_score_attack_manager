@@ -1545,15 +1545,14 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): React.JS
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             spacing={1.5}
-            justifyContent="space-between"
-            alignItems={{ xs: 'flex-start', sm: 'center' }}
+            sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}
           >
             <Box>
               <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
                 {t('public_catalog.section.title')}
               </Typography>
               {formattedLastPublishAttempt ? (
-                <Typography variant="body2" color="text.secondary" data-testid="tournament-detail-publication-last-attempt">
+                <Typography variant="body2" sx={{ color: 'text.secondary' }} data-testid="tournament-detail-publication-last-attempt">
                   {t('public_catalog.summary.last_attempt', { value: formattedLastPublishAttempt })}
                 </Typography>
               ) : null}
@@ -1632,7 +1631,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): React.JS
                   metaTestId="tournament-detail-chart-meta-line"
                   note={online && scoreDrafts[chart.chartId] ? <>{chartStatus.errorText}{online && scoreDrafts[chart.chartId] ? <Box component="span" sx={{ p: 1, color: scoreDrafts[chart.chartId]!.draft.verificationTier === 'auto_approved' ? 'success.main' : scoreDrafts[chart.chartId]!.draft.verificationTier === 'needs_review_with_defaults' ? 'warning.main' : 'error.main' }}>
                   <Chip component="span" size="small" color={scoreDrafts[chart.chartId]!.draft.verificationTier === 'auto_approved' ? 'success' : scoreDrafts[chart.chartId]!.draft.verificationTier === 'needs_review_with_defaults' ? 'warning' : 'error'} label={t(`score_attack.tiers.${scoreDrafts[chart.chartId]!.draft.verificationTier ?? 'needs_review_manual_input'}.detail`)} />
-                  <Typography component="span" display="block" variant="body2">{scoreDrafts[chart.chartId]!.draft.payload.exScore === null ? t('score_attack.tiers.image_only') : t('score_attack.tiers.values', { exScore: scoreDrafts[chart.chartId]!.draft.payload.exScore, missCount: scoreDrafts[chart.chartId]!.draft.payload.missCount ?? '—' })}</Typography>
+                  <Typography component="span" sx={{ display: 'block' }} variant="body2">{scoreDrafts[chart.chartId]!.draft.payload.exScore === null ? t('score_attack.tiers.image_only') : t('score_attack.tiers.values', { exScore: scoreDrafts[chart.chartId]!.draft.payload.exScore, missCount: scoreDrafts[chart.chartId]!.draft.payload.missCount ?? '—' })}</Typography>
                 </Box> : null} </> : chartStatus.errorText}
                   noteClassName="chartResolveIssue"
                   className={chartHasIssue ? 'chartListItemError' : undefined}
@@ -1664,8 +1663,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): React.JS
         fullWidth
         maxWidth="sm"
         data-testid="tournament-detail-share-dialog"
-        PaperProps={{ sx: shareDialogPaperSx }}
-        slotProps={{ backdrop: { sx: shareDialogBackdropSx } }}
+        slotProps={{ paper: { sx: shareDialogPaperSx }, backdrop: { sx: shareDialogBackdropSx } }}
       >
         <DialogTitle sx={{ pr: 6 }}>
           {t('tournament_detail.action.share_tournament')}
@@ -1679,7 +1677,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): React.JS
         </DialogTitle>
         <DialogContent dividers sx={{ display: 'grid', gap: 2 }}>
           <Box>
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                 {t('tournament_detail.share_dialog.preview_title')}
               </Typography>
@@ -1759,7 +1757,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): React.JS
                 value={shareText}
                 multiline
                 minRows={2}
-                InputProps={{ readOnly: true }}
+                slotProps={{ input: { readOnly: true } }}
               />
             ) : null}
           </Box>
@@ -1807,12 +1805,14 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): React.JS
         open={previewZoomOpen}
         onClose={() => setPreviewZoomOpen(false)}
         fullScreen
-        PaperProps={{
-          sx: {
-            backgroundColor: theme.palette.background.default,
-            backgroundImage: 'none',
-            backdropFilter: 'none',
-            WebkitBackdropFilter: 'none',
+        slotProps={{
+          paper: {
+            sx: {
+              backgroundColor: theme.palette.background.default,
+              backgroundImage: 'none',
+              backdropFilter: 'none',
+              WebkitBackdropFilter: 'none',
+            },
           },
         }}
       >
@@ -1884,7 +1884,7 @@ export function TournamentDetailPage(props: TournamentDetailPageProps): React.JS
             {t('tournament_detail.submit_dialog.images_description')}
           </Typography>
           {submitMode === 'resubmit' ? (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-testid="tournament-detail-submit-resubmit-note">
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }} data-testid="tournament-detail-submit-resubmit-note">
               {t('tournament_detail.submit_dialog.resubmit_overwrite')}
             </Typography>
           ) : null}

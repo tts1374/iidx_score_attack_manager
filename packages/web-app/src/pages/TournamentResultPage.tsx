@@ -80,7 +80,7 @@ function OverallRow({
               </Box>
             ))}
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={numeric}>
+          <Typography variant="caption" sx={{ ...numeric, color: 'text.secondary' }}>
             {t('sa_ui.result_song_count', { count: entry.participatedSongs, total: data.songRankings.length })}
             {entry.maxDiff !== null && <> · {t('sa_ui.result_max', { value: signed(entry.maxDiff) })}</>}
           </Typography>
@@ -89,7 +89,7 @@ function OverallRow({
           <Typography sx={{ fontSize: 21, fontWeight: 800, lineHeight: 1.2 }}>
             {entry.totalExScore.toLocaleString()}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {entry.rank === 1 ? t('sa_ui.result_leader') : t('sa_ui.diff_above', { diff: signed(entry.diffFromAbove) })}
           </Typography>
         </Box>
@@ -126,7 +126,7 @@ function OverallRow({
                     minWidth: 0,
                   }}
                 >
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: 10 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontSize: 10 }}>
                     {data.songRankings.find((r) => r.song.id === part.songId)?.song.title ?? '—'}
                   </Typography>
                   <Box
@@ -563,7 +563,7 @@ export function TournamentResultPage({
                       )}
                     </Box>
                     {ranking.song.ruleType === 'miss_count' && (
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {t('sa_ui.miss_rule')}
                       </Typography>
                     )}
@@ -639,7 +639,7 @@ export function TournamentResultPage({
                                     </Box>
                                   )}
                                 </Box>
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                   {[entry.playEnv, entry.playOption].filter(Boolean).join(' · ')}
                                 </Typography>
                               </Box>
@@ -652,7 +652,7 @@ export function TournamentResultPage({
                                     ? entry.exScore.toLocaleString()
                                     : (entry.missCount ?? '—')}
                                 </Typography>
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                   {entry.rank === 1
                                     ? t('sa_ui.result_leader')
                                     : t('sa_ui.diff_above', { diff: signed(entry.diffFromAbove) })}

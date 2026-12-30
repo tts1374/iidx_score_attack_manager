@@ -250,8 +250,7 @@ function CatalogSkeletonCard(): React.JSX.Element {
       <Stack spacing={1.5}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
+          sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}
           spacing={1}
         >
           <Skeleton variant="text" width="60%" height={34} />
@@ -260,7 +259,7 @@ function CatalogSkeletonCard(): React.JSX.Element {
         <Skeleton variant="text" width="48%" />
         <Skeleton variant="text" width="56%" />
         <Skeleton variant="text" width="40%" />
-        <Stack direction="row" justifyContent="flex-end">
+        <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
           <Skeleton variant="rounded" width={128} height={40} />
         </Stack>
       </Stack>
@@ -288,7 +287,7 @@ function EmptyCatalogState(props: {
         textAlign: 'center',
       }}
     >
-      <Stack spacing={1.5} alignItems="center">
+      <Stack spacing={1.5} sx={{ alignItems: 'center' }}>
         <Box
           sx={{
             width: 68,
@@ -307,7 +306,7 @@ function EmptyCatalogState(props: {
           {props.title}
         </Typography>
         {props.description ? (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             {props.description}
           </Typography>
         ) : null}
@@ -721,18 +720,18 @@ export function PublicCatalogPage(props: PublicCatalogPageProps): React.JSX.Elem
                 disabled={!clientAvailable || loadPhase === 'loading'}
                 placeholder={t('public_catalog.search_placeholder')}
                 onChange={(event) => setSearchText(event.target.value)}
-                inputProps={{
-                  'aria-label': t('public_catalog.search_placeholder'),
-                }}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon color="action" />
-                    </InputAdornment>
-                  ),
-                  sx: {
-                    borderRadius: 999,
-                    backgroundColor: 'background.paper',
+                slotProps={{
+                  htmlInput: { 'aria-label': t('public_catalog.search_placeholder') },
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon color="action" />
+                      </InputAdornment>
+                    ),
+                    sx: {
+                      borderRadius: 999,
+                      backgroundColor: 'background.paper',
+                    },
                   },
                 }}
               />
@@ -778,7 +777,7 @@ export function PublicCatalogPage(props: PublicCatalogPageProps): React.JSX.Elem
 
       {initialLoading ? (
         <Stack spacing={2}>
-          <Typography role="status" variant="body2" color="text.secondary">
+          <Typography role="status" variant="body2" sx={{ color: 'text.secondary' }}>
             {t('public_catalog.loading')}
           </Typography>
           {Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (
@@ -833,7 +832,7 @@ export function PublicCatalogPage(props: PublicCatalogPageProps): React.JSX.Elem
               flexWrap: 'wrap',
             }}
           >
-            <Typography role="status" variant="body2" color="text.secondary">
+            <Typography role="status" variant="body2" sx={{ color: 'text.secondary' }}>
               {t('public_catalog.result_count', { count: items.length })}
             </Typography>
           </Box>
@@ -884,8 +883,7 @@ export function PublicCatalogPage(props: PublicCatalogPageProps): React.JSX.Elem
                     <Stack spacing={1.25}>
                       <Stack
                         direction={{ xs: 'column', sm: 'row' }}
-                        justifyContent="space-between"
-                        alignItems={{ xs: 'flex-start', sm: 'center' }}
+                        sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}
                         spacing={1}
                       >
                         <Typography variant="h6" sx={{ fontWeight: 800, minWidth: 0 }}>
@@ -903,7 +901,7 @@ export function PublicCatalogPage(props: PublicCatalogPageProps): React.JSX.Elem
                         direction={{ xs: 'column', sm: 'row' }}
                         spacing={1.25}
                         useFlexGap
-                        flexWrap="wrap"
+                        sx={{ flexWrap: 'wrap' }}
                       >
                         <CatalogMetaRow
                           icon={<CalendarTodayIcon fontSize="small" />}
@@ -922,8 +920,7 @@ export function PublicCatalogPage(props: PublicCatalogPageProps): React.JSX.Elem
                         <Stack spacing={0.75}>
                           <Typography
                             variant="caption"
-                            color="text.secondary"
-                            sx={{ fontWeight: 700 }}
+                            sx={{ color: 'text.secondary', fontWeight: 700 }}
                           >
                             {t('public_catalog.card.chart_preview_label')}
                           </Typography>
@@ -931,7 +928,7 @@ export function PublicCatalogPage(props: PublicCatalogPageProps): React.JSX.Elem
                             direction="row"
                             spacing={0.75}
                             useFlexGap
-                            flexWrap="wrap"
+                            sx={{ flexWrap: 'wrap' }}
                           >
                             {visibleChartPreview.map((previewItem) => (
                               <Chip

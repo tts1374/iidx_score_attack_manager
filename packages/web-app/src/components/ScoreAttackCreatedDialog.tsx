@@ -18,7 +18,7 @@ export function ScoreAttackCreatedDialog({ created, onClose }: { created: Create
     { key: 'score_attack.create.results_link', value: `${window.location.origin}${buildScoreAttackResultsPath(created.remoteTournamentId)}` },
   ];
   return <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="sa-created-title"
-    PaperProps={{ sx: { m: { xs: 1, sm: 4 }, width: { xs: 'calc(100% - 16px)', sm: '100%' }, maxHeight: 'calc(100% - 16px)' } }}>
+    slotProps={{ paper: { sx: { m: { xs: 1, sm: 4 }, width: { xs: 'calc(100% - 16px)', sm: '100%' }, maxHeight: 'calc(100% - 16px)' } } }}>
     <DialogTitle id="sa-created-title">{t('score_attack.create.created')}</DialogTitle>
     <DialogContent>
       <Stack spacing={2} sx={{ pt: 1 }}>

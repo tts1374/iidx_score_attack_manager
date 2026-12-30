@@ -331,6 +331,16 @@ export const muiTheme = createTheme({
               color: palette.action.disabled,
               backgroundColor: palette.action.disabledBackground,
             },
+            variants: (['primary', 'error', 'warning', 'success'] as const).map((color) => ({
+              props: { variant: 'contained' as const, color },
+              style: {
+                backgroundColor: palette[color].main,
+                color: palette[color].contrastText,
+                '&:hover': {
+                  backgroundColor: palette[color].dark,
+                },
+              },
+            })),
           };
         },
         contained: {
@@ -338,46 +348,6 @@ export const muiTheme = createTheme({
           '&:hover': {
             boxShadow: SHADOW_HOVER,
           },
-        },
-        containedPrimary: ({ theme }) => {
-          const palette = paletteVars(theme);
-          return {
-            backgroundColor: palette.primary.main,
-            color: palette.primary.contrastText,
-            '&:hover': {
-              backgroundColor: palette.primary.dark,
-            },
-          };
-        },
-        containedError: ({ theme }) => {
-          const palette = paletteVars(theme);
-          return {
-            backgroundColor: palette.error.main,
-            color: palette.error.contrastText,
-            '&:hover': {
-              backgroundColor: palette.error.dark,
-            },
-          };
-        },
-        containedWarning: ({ theme }) => {
-          const palette = paletteVars(theme);
-          return {
-            backgroundColor: palette.warning.main,
-            color: palette.warning.contrastText,
-            '&:hover': {
-              backgroundColor: palette.warning.dark,
-            },
-          };
-        },
-        containedSuccess: ({ theme }) => {
-          const palette = paletteVars(theme);
-          return {
-            backgroundColor: palette.success.main,
-            color: palette.success.contrastText,
-            '&:hover': {
-              backgroundColor: palette.success.dark,
-            },
-          };
         },
         outlined: ({ theme }) => {
           const palette = paletteVars(theme);
