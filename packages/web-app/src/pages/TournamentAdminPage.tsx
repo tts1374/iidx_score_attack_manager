@@ -39,7 +39,7 @@ function Evidence({
   imageUrl: string | null;
   token: string;
   onError: (error: unknown) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const { t } = useTranslation();
   const { scoreAttackClient } = useAppServices();
   const [url, setUrl] = React.useState<string | null>(null);
@@ -120,7 +120,7 @@ function ReviewCard({
   token: string;
   onReview: (item: SubmissionRecord) => void;
   onError: (e: unknown) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const { t } = useTranslation();
   const { scoreAttackClient } = useAppServices();
   const [ex, setEx] = React.useState(item.exScore === null ? '' : String(item.exScore));
@@ -242,7 +242,7 @@ export function TournamentAdminPage({
 }: {
   tournamentId: string;
   onBack: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const { t } = useTranslation();
   const { scoreAttackClient } = useAppServices();
   const token = readScoreAttackAdminToken(tournamentId);

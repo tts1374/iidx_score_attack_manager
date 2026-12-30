@@ -9,7 +9,7 @@ interface ImportTournamentPageProps {
   onImportFile: (file: File) => Promise<void>;
 }
 
-export function ImportTournamentPage(props: ImportTournamentPageProps): JSX.Element {
+export function ImportTournamentPage(props: ImportTournamentPageProps): React.JSX.Element {
   const { t } = useTranslation();
   const [importText, setImportText] = React.useState('');
   const importDisabled = !props.songMasterReady || props.busy;

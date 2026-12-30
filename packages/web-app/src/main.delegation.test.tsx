@@ -75,14 +75,16 @@ async function boot(owner = 'Organizer') {
     hashtag: 'test', start: '2026-11-15', end: '2026-11-30', charts: [1001, 1002], def_hash: '' };
   payload.def_hash = await buildTournamentDefHash(payload);
   window.location.search = `?p=${await encodeTournamentPayload(payload)}`;
-  vi.useFakeTimers();
+  // Keep setImmediate real so React can flush asynchronous act() work.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   await act(async () => { await import('./main'); });
 }
 async function advance(ms: number) { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); }
 function title(state: string) { return i18n.t(`common.import_delegation.${state}.title`); }
 
 describe('import delegation entry with simulated communication (no app services or saving)', () => {
-  it('keeps both waits, then shows preview, save warning, Home and one retry without guessing a cause', async () => {
+  // The first boot also loads the entry module and its dependencies in jsdom.
+  it('keeps both waits, then shows preview, save warning, Home and one retry without guessing a cause', { timeout: 15000 }, async () => {
     await boot('');
     expect(screen.getByRole('status').textContent).toContain(title('sending'));
     // React StrictMode starts the existing effect twice on mount; this PR preserves that count.

@@ -73,7 +73,7 @@ function resolvePublicationLabelKey(status: TournamentPublicationStatus): string
   return 'public_catalog.status.unpublished';
 }
 
-export function TournamentSummaryCard(props: TournamentSummaryCardProps): JSX.Element {
+export function TournamentSummaryCard(props: TournamentSummaryCardProps): React.JSX.Element {
   const { t } = useTranslation();
   const progressDescriptionId = React.useId();
   const theme = useTheme();

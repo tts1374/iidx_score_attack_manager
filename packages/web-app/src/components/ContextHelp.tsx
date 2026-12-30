@@ -7,7 +7,7 @@ export function ContextHelp({ title, children, disabled = false }: {
   title: string;
   children: React.ReactNode;
   disabled?: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
   return (

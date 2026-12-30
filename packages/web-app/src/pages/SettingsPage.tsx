@@ -323,7 +323,7 @@ function healthActionLabelKey(a: HealthAction): string {
   return 'settings.health.action.default';
 }
 
-function healthStyle(l: HealthLevel): { icon: JSX.Element; color: 'success' | 'warning' | 'error'; border: string; bg: string } {
+function healthStyle(l: HealthLevel): { icon: React.JSX.Element; color: 'success' | 'warning' | 'error'; border: string; bg: string } {
   if (l === 'normal') {
     return {
       icon: <CheckCircleOutlineIcon color="success" />,
@@ -375,7 +375,7 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-function row(label: string, value: string, mono = false, onValueTap?: () => void, valueButtonTestId?: string): JSX.Element {
+function row(label: string, value: string, mono = false, onValueTap?: () => void, valueButtonTestId?: string): React.JSX.Element {
   return (
     <ListItem key={label} disableGutters sx={{ px: 0, py: 0.75 }}>
       <Box
@@ -449,7 +449,7 @@ function row(label: string, value: string, mono = false, onValueTap?: () => void
   );
 }
 
-export function SettingsPage(props: SettingsPageProps): JSX.Element {
+export function SettingsPage(props: SettingsPageProps): React.JSX.Element {
   const [profile, setProfile] = React.useState<PlayerProfile>({ djName: '', defaultPlayEnv: '' });
   const [browserId, setBrowserId] = React.useState('');
   const [profileLoaded, setProfileLoaded] = React.useState(false);

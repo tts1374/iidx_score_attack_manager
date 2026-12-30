@@ -74,7 +74,7 @@ function buildPreviewCharts(
   });
 }
 
-export function ImportConfirmPage(props: ImportConfirmPageProps): JSX.Element {
+export function ImportConfirmPage(props: ImportConfirmPageProps): React.JSX.Element {
   const { appDb } = useAppServices();
   const { t } = useTranslation();
   const [validationState, setValidationState] = React.useState<ImportConfirmState>({ status: 'loading' });

@@ -56,7 +56,7 @@ function resolveFailureReasonKey(error: unknown): SubmitEvidenceErrorKey {
   return 'submit_evidence.error.save_failed';
 }
 
-export function SubmitEvidencePage(props: SubmitEvidencePageProps): JSX.Element {
+export function SubmitEvidencePage(props: SubmitEvidencePageProps): React.JSX.Element {
   const { t } = useTranslation();
   const { appDb, opfs } = useAppServices();
   const initialFlags = React.useMemo(
