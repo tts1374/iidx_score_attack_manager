@@ -7,7 +7,7 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "vitest run",
+    "test": "vitest run --exclude \"**/dist/**\"",
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
@@ -17,7 +17,7 @@
   "devDependencies": {
     "@types/sql.js": "^1.16.1",
     "sql.js": "^1.17.0",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   },
   "volta": {
     "extends": "../../package.json"

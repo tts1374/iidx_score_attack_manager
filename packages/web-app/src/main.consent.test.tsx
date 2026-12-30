@@ -49,7 +49,8 @@ afterEach(() => {
 });
 
 describe('initial local consent', () => {
-  it('keeps notices visible and requires consent again after unchecking before starting once', async () => {
+  // The first boot also loads the entry module and its dependencies in jsdom.
+  it('keeps notices visible and requires consent again after unchecking before starting once', { timeout: 15000 }, async () => {
     const user = userEvent.setup();
     await import('./main');
     const start = await screen.findByRole('button', { name: 'はじめる' });

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
@@ -73,6 +74,10 @@ export default defineConfig({
   plugins: [react(), createManifestPlugin(basePath)],
   // e.g. /iidx_score_attack_manager/ (prod), /iidx_score_attack_manager-stg/ (stg)
   base: basePath,
+  build: {
+    // Preserve the Vite 5 browser target across the Vite 8 default change.
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+  },
   optimizeDeps: {
     exclude: [
       '@sqlite.org/sqlite-wasm',
@@ -86,7 +91,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    hmr: {
+    ws: {
       host: 'localhost',
       protocol: 'ws',
       clientPort: 5173,
@@ -115,6 +120,9 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    env: { BASE_URL: basePath },
+    // Limit concurrent jsdom startup to avoid starving UI tests on high-core hosts.
+    maxWorkers: Math.max(1, Math.min(4, availableParallelism() - 1)),
     setupFiles: ['./src/test/setup.ts'],
   },
 });
