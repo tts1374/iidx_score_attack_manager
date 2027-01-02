@@ -18,6 +18,21 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
+async function writeAndClose(handle: FileSystemFileHandle, bytes: Uint8Array): Promise<void> {
+  const writable = await handle.createWritable();
+  try {
+    await writable.write(toArrayBuffer(bytes));
+    await writable.close();
+  } catch (error) {
+    try {
+      await writable.abort?.();
+    } catch {
+      // Preserve the write or close error.
+    }
+    throw error;
+  }
+}
+
 function isLockedMoveError(error: unknown): boolean {
   const message = String(error ?? '');
   return message.includes('cannot be moved to a destination which is locked');
@@ -28,13 +43,13 @@ function isMoveSignatureError(error: unknown): boolean {
   return (
     message.includes('not enough arguments') ||
     message.includes('arguments required') ||
-    message.includes('failed to execute \'move\'')
+    (error instanceof TypeError && message.includes('failed to execute \'move\''))
   );
 }
 
 function isMoveUnsupportedError(error: unknown): boolean {
   const message = String(error ?? '').toLowerCase();
-  return message.includes('not supported');
+  return (error instanceof DOMException && error.name === 'NotSupportedError') || message.includes('not supported');
 }
 
 function sleep(ms: number): Promise<void> {
@@ -81,7 +96,7 @@ export class OpfsStorage {
       await moveFn.call(handle, destinationName);
       return;
     } catch (error) {
-      if (!isMoveSignatureError(error)) {
+      if (isLockedMoveError(error) || !isMoveSignatureError(error)) {
         throw error;
       }
     }
@@ -113,60 +128,51 @@ export class OpfsStorage {
     const dir = await this.ensureDirectory(parts);
     const tmpName = buildAtomicTempFileName(fileName, crypto.randomUUID());
 
-    const tmpHandle = await dir.getFileHandle(tmpName, { create: true });
-    const writable = await tmpHandle.createWritable();
-    await writable.write(toArrayBuffer(bytes));
-    await writable.close();
+    let moved = false;
+    try {
+      const tmpHandle = await dir.getFileHandle(tmpName, { create: true });
+      await writeAndClose(tmpHandle, bytes);
 
-    if (options.validate) {
-      const validated = await this.readFile([...parts, tmpName].join('/'));
-      await options.validate(validated);
-    }
+      if (options.validate) {
+        const validated = await this.readFile([...parts, tmpName].join('/'));
+        await options.validate(validated);
+      }
 
-    const moveFn = (tmpHandle as unknown as { move?: (...args: unknown[]) => Promise<void> }).move;
-    if (typeof moveFn === 'function') {
-      let lastError: unknown;
-      let shouldFallbackToCopy = false;
-      for (let attempt = 0; attempt < 6; attempt += 1) {
-        try {
-          await dir.removeEntry(fileName);
-        } catch {
-          // ignore (not found or locked). move() result decides retry.
-        }
-
-        try {
-          await this.moveFileHandleCompat(tmpHandle, dir, fileName);
-          return;
-        } catch (error) {
-          lastError = error;
-          if (isMoveUnsupportedError(error)) {
-            shouldFallbackToCopy = true;
-            break;
-          }
-          if (!isLockedMoveError(error) || attempt === 5) {
-            if (isMoveSignatureError(error)) {
-              shouldFallbackToCopy = true;
+      const moveFn = (tmpHandle as unknown as { move?: (...args: unknown[]) => Promise<void> }).move;
+      if (typeof moveFn === 'function') {
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          try {
+            await this.moveFileHandleCompat(tmpHandle, dir, fileName);
+            moved = true;
+            return;
+          } catch (error) {
+            const locked = isLockedMoveError(error);
+            if (locked && attempt < 5) {
+              await sleep(80 * (attempt + 1));
+              continue;
+            }
+            if (!locked && (isMoveUnsupportedError(error) || isMoveSignatureError(error))) {
               break;
             }
             throw error;
           }
-          await sleep(80 * (attempt + 1));
         }
       }
 
-      if (!shouldFallbackToCopy) {
-        throw lastError instanceof Error ? lastError : new Error(String(lastError));
+      // createWritable() commits the replacement when the stream closes.
+      const tmpFile = await tmpHandle.getFile();
+      const copied = new Uint8Array(await tmpFile.arrayBuffer());
+      const targetHandle = await dir.getFileHandle(fileName, { create: true });
+      await writeAndClose(targetHandle, copied);
+    } finally {
+      if (!moved) {
+        try {
+          await dir.removeEntry(tmpName);
+        } catch {
+          // Temporary file cleanup is best-effort.
+        }
       }
     }
-
-    // Fallback if move() is unavailable: copy then remove temp.
-    const tmpFile = await tmpHandle.getFile();
-    const copied = new Uint8Array(await tmpFile.arrayBuffer());
-    const targetHandle = await dir.getFileHandle(fileName, { create: true });
-    const targetWritable = await targetHandle.createWritable();
-    await targetWritable.write(toArrayBuffer(copied));
-    await targetWritable.close();
-    await dir.removeEntry(tmpName);
   }
 
   async readFile(relativePath: string): Promise<Uint8Array> {
